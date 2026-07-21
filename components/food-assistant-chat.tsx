@@ -25,6 +25,7 @@ import { answerFoodQuestion } from "@/lib/food-assistant";
 import { getReactionSummaryForAdvice } from "@/lib/reactions";
 import { useSubscription } from "@/lib/revenuecat";
 import { THEME } from "@/lib/theme";
+import { lockColorSchemeWhile } from "@/lib/theme-preference";
 import type {
   HealthProfile,
   ProductAnalysis,
@@ -96,6 +97,12 @@ export function FoodAssistantChat(props: {
       cancelled = true;
     };
   }, [props.visible, allowAssistant, needsCloudAssistant]);
+
+  // pageSheet Modals can flip useColorScheme to the system theme; lock preference.
+  React.useEffect(() => {
+    const lock = lockColorSchemeWhile(props.visible);
+    return () => lock.dispose();
+  }, [props.visible]);
 
   const handleUnlockPro = React.useCallback(async () => {
     const ok = await showPaywall({ forceShow: true });

@@ -9,13 +9,15 @@ export interface DailySummary {
   dateKey: string; // YYYY-MM-DD (local)
   scansCount: number;
 
-  // Nutrients (approx per 100g, depends on product data)
+  // Nutrients (scaled by serving_size when parseable; otherwise ≈ per 100g per scan)
   sodiumMgTotal: number;
   sugarGTotal: number;
   caloriesKcalTotal: number;
 
   // Processing
-  ultraProcessedScoreAvg: number; // 0-100 average
+  ultraProcessedScoreAvg: number; // 0-100 average (higher = more processed)
+  /** Running average of `analysis.overallScore` (higher = healthier). */
+  overallScoreAvg?: number;
 
   // Alerts
   criticalAlertsCount: number;
@@ -47,7 +49,10 @@ export interface WeeklyReportCard {
   topAdditives: AdditiveExposure[];
 }
 
-export function getAlertCountsFromScan(scan: ScanResult): { critical: number; warning: number } {
+export function getAlertCountsFromScan(scan: ScanResult): {
+  critical: number;
+  warning: number;
+} {
   const risks = scan.analysis?.healthRisks ?? scan.healthRisks;
   let critical = 0;
   let warning = 0;
@@ -58,4 +63,3 @@ export function getAlertCountsFromScan(scan: ScanResult): { critical: number; wa
   }
   return { critical, warning };
 }
-

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Scanning pipeline — FoodScan</title>
+    <meta
+      name="description"
+      content="How FoodScan handles barcodes, product databases, label OCR confirmation, and server-side meal vision on iOS."
+    />
+    <link rel="icon" href="images/icon.png" type="image/png" sizes="any" />
+    <link rel="stylesheet" href="./styles.css" />
+    <meta name="theme-color" content="#14532d" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="index.html">
+          <img src="images/icon.png" alt="" width="40" height="40" class="brand-img" decoding="async" />
+          <span>FoodScan</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="index.html">Home</a>
+          <a href="scanning.html" class="nav-active" aria-current="page">Scanning</a>
+          <a href="scores-insights.html">Scores</a>
+          <a href="assistant.html">Assistant</a>
+          <a href="privacy-security.html">Privacy</a>
+          <a href="faq.html">FAQ</a>
+          <a class="btn btn-primary" href="download.html">App Store</a>
+        </nav>
+      </div>
+    </header>
+
+    <header class="page-head">
+      <div class="wrap">
+        <h1>Scanning pipeline</h1>
+        <p class="lede">
+          FoodScan treats <strong>packaged products</strong> and <strong>prepared meals</strong> as
+          different problems. The app combines local capture with networked lookups and, for meals,
+          server-side vision—so API keys for heavy models never need to live in the client.
+        </p>
+      </div>
+    </header>
+
+    <article class="prose wrap">
+      <h2>Barcodes and product identity</h2>
+      <p>
+        When you scan a barcode, the app resolves it against open product databases (notably
+        <strong>Open Food Facts</strong> when data exists). That match yields ingredient lists,
+        nutrition tables, and product metadata where contributors have entered them. Coverage is
+        uneven by region and brand: a missing or sparse record does not mean the app failed—it
+        means the public dataset did not have a rich entry for that code yet.
+      </p>
+      <p>
+        For gaps, a backend can attempt <strong>supplemental web lookup</strong> (when your project
+        configures it) to find label or manufacturer pages. That path is inherently noisier than a
+        curated database row; treat surfaced text as provisional until you verify the packaging in
+        hand.
+      </p>
+
+      <h2>Labels and OCR</h2>
+      <p>
+        Photographing an ingredient panel is useful when the barcode is missing, damaged, or not
+        yet in a database. The implementation favors a <strong>confirm-what-you-captured</strong>
+        flow: you align text on screen rather than trusting a black-box OCR pass alone. That reduces
+        false certainty on small fonts, glare, and multilingual panels where character confusion is
+        common.
+      </p>
+      <div class="callout">
+        <strong>Practical tip:</strong> steady light, parallel angle to the label, and cropping to
+        the ingredient block beat “spray and pray” full-package photos for extraction quality.
+      </div>
+
+      <h2>Meal photos and server-side vision</h2>
+      <p>
+        Prepared dishes are interpreted through a <strong>Supabase Edge Function</strong> (or
+        equivalent HTTPS endpoint you host). The device sends image data to your backend; the
+        backend runs the vision model and returns structured items—dish summary, component foods,
+        confidence hints—not raw model weights on the phone.
+      </p>
+      <p>
+        Self-hosting the vision URL is supported in many setups so you can keep traffic inside
+        infrastructure you control. Cloud fallbacks (OpenRouter, Gemini, OpenAI, etc.) are optional
+        layers your deployment may enable; they should remain <strong>server secrets</strong>, not
+        client constants.
+      </p>
+
+      <h2>Offline and degraded modes</h2>
+      <p>
+        Barcode scanning benefits from a live connection when you need fresh product rows or web
+        fallback. Meal recognition and assistant features similarly expect network access. Offline
+        caches (where implemented) may retain prior results; they do not magically infer new meals
+        without a round-trip.
+      </p>
+
+      <h2>Where to go next</h2>
+      <ul>
+        <li><a href="scores-insights.html">How scores map to those inputs</a></li>
+        <li><a href="assistant.html">How the assistant reuses scan context</a></li>
+        <li><a href="privacy-security.html">What leaves your phone</a></li>
+      </ul>
+    </article>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <a class="brand" href="index.html">
+          <img src="images/icon.png" alt="" width="28" height="28" class="brand-img" decoding="async" />
+          <span>FoodScan</span>
+        </a>
+        <nav class="footer-nav" aria-label="Footer">
+          <a href="scanning.html">Scanning</a>
+          <a href="scores-insights.html">Scores</a>
+          <a href="assistant.html">Assistant</a>
+          <a href="privacy-security.html">Privacy</a>
+          <a href="faq.html">FAQ</a>
+          <a href="download.html">App Store</a>
+        </nav>
+        <p class="footer-meta">
+          © <span id="y"></span> FoodScan ·
+          <a href="https://github.com/reachrith09-arch/FoodScan" rel="noopener noreferrer">GitHub</a>
+        </p>
+      </div>
+    </footer>
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+    </script>
+  </body>
+</html>

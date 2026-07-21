@@ -385,6 +385,11 @@ function genericHealthSummary(
     lines.push(
       `General score: ${analysis.overallScore}/100 (${analysis.overallLabel.toUpperCase()}).`,
     );
+    if (analysis.dataConfidence && analysis.dataConfidence.level !== "high") {
+      lines.push(
+        `Data confidence: ${analysis.dataConfidence.level} (missing: ${analysis.dataConfidence.missing.join(", ") || "some fields"}; capped at ${analysis.dataConfidence.scoreCap}).`,
+      );
+    }
     if (analysis.drivers?.length) {
       const top = analysis.drivers[0];
       if (top) lines.push(`Top driver: ${top.label} — ${top.detail}`);

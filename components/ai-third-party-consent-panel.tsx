@@ -11,7 +11,7 @@ import { THEME } from "@/lib/theme";
 
 const OPENAI_PRIVACY = "https://openai.com/policies/privacy-policy";
 
-export type AiConsentVariant = "assistant" | "meal_vision";
+export type AiConsentVariant = "assistant" | "meal_vision" | "label_ocr";
 
 export function AiThirdPartyConsentPanel(props: {
   variant: AiConsentVariant;
@@ -26,10 +26,19 @@ export function AiThirdPartyConsentPanel(props: {
   const cardBg = isDark ? "#1c1c1e" : "#ffffff";
   const borderColor = isDark ? "#3f3f46" : "#e4e4e7";
 
+  const title =
+    variant === "meal_vision"
+      ? "Meal photo & AI"
+      : variant === "label_ocr"
+        ? "Label photo & AI"
+        : "Sprout & AI";
+
   const what =
     variant === "meal_vision"
       ? "What we send: your meal photo for vision analysis."
-      : "What we send: your messages, recent chat, and context from this scan (product details, scores, and optional health profile or reaction notes when relevant).";
+      : variant === "label_ocr"
+        ? "What we send: your packaged-food label photo so AI can read ingredients and nutrition facts (OCR)."
+        : "What we send: your messages, recent chat, and context from this scan (product details, scores, and optional health profile or reaction notes when relevant).";
 
   const who =
     "Who receives it: OpenAI, LLC (United States). Data may go to OpenAI directly from this app and/or through our Supabase-hosted backend first, depending on your app configuration.";
@@ -45,7 +54,7 @@ export function AiThirdPartyConsentPanel(props: {
         keyboardShouldPersistTaps="handled"
       >
         <Text style={{ fontSize: 18, fontWeight: "700", color: textMain }}>
-          {variant === "meal_vision" ? "Meal photo & AI" : "Sprout & AI"}
+          {title}
         </Text>
 
         <View

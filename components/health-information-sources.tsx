@@ -5,10 +5,11 @@ import { Text } from "@/components/ui/text";
 
 /**
  * Plain-language methodology; keep in sync with `analyzeProduct` in lib/scoring.ts
- * (weights: nutrition 25%, allergens 25%, additives 20%, processing 20%, diet fit 10%).
+ * (weights: nutrition 22%, allergens 23%, additives 22%, processing 25%, diet fit 8%;
+ * nutrition penalties scale with conditions/goals; UPF and incomplete data cap the overall score).
  */
 export const HEALTH_SCORE_METHODOLOGY =
-  "The overall score is 0–100 and combines five parts calculated on your device: nutrition (25%), allergen safety for your profile (25%), additives (20%), how processed the product appears (20%), and diet fit with your preferences (10%). We use ingredient and nutrition data from the product when available (often from Open Food Facts). This is for information only—not medical advice.";
+  "The overall score is 0–100 and combines five parts calculated on your device: nutrition (22%), allergen safety for your profile (23%), additives (22%), how processed the product appears (25%), and diet fit with your preferences (8%). Ultra-processed foods are capped so they cannot score as strongly as whole foods. Nutrition penalties for sugar, sodium, fat, and calories are stronger when your profile includes related conditions or goals (for example diabetes or high blood pressure). When key nutrition or processing data is missing, we lower confidence and cap the score. Labels: 80+ excellent, 65–79 good, 40–64 caution, below 40 avoid. We use ingredient and nutrition data from the product when available (often from Open Food Facts). This is for information only—not medical advice.";
 
 /** Authoritative references for nutrition labeling, dietary guidance, and scoring-related concepts. */
 export const HEALTH_INFORMATION_SOURCES: { label: string; url: string }[] = [
@@ -123,7 +124,9 @@ export function HealthInformationSources({ isDark }: { isDark?: boolean }) {
                 justifyContent: "center",
               })}
             >
-              <Text style={{ fontSize: 14, fontWeight: "600", color: linkColor }}>
+              <Text
+                style={{ fontSize: 14, fontWeight: "600", color: linkColor }}
+              >
                 {label}
                 {" \u2197"}
               </Text>

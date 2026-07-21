@@ -1,226 +1,457 @@
+import { useFocusEffect } from "@react-navigation/native";
+import { useRouter } from "expo-router";
+import {
+  Activity,
+  ChevronDown,
+  Droplets,
+  Flame,
+  Footprints,
+  ScanBarcode,
+  Sparkles,
+  Sun,
+} from "lucide-react-native";
 import * as React from "react";
 import {
-  Animated,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
+  ActivityIndicator,
+  Pressable,
   Text as RNText,
-  TouchableOpacity,
+  ScrollView,
   useColorScheme,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/app-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Text } from "@/components/ui/text";
-import { getDailySummary, getTodayKey, getLastNDaysSummaries, getWeeklyReportCard } from "@/lib/analytics";
 import { Sparkline } from "@/components/graphics/sparkline";
-import { getPatternHints } from "@/lib/reactions";
+import {
+  ActionTile,
+  GreenHero,
+  PageIntro,
+  SectionHeader,
+  SurfaceCard,
+  useSurface,
+} from "@/components/ui-surface";
+import {
+  countScansLastNDays,
+  countScansOnDay,
+  getDailySummary,
+  getLastNDaysSummaries,
+  getTodayKey,
+  getWeeklyReportCard,
+} from "@/lib/analytics";
+import { getTodaySteps } from "@/lib/health-sync";
 import { getPendingBarcodes } from "@/lib/offline";
 import { syncPendingLookups } from "@/lib/offline-sync";
+import { getPatternHints } from "@/lib/reactions";
 import { getHealthProfile, getScanHistory } from "@/lib/storage";
-import { useFontSize } from "@/lib/use-settings";
-import { Button } from "@/components/ui/button.native";
-import { useRouter } from "expo-router";
 import { THEME } from "@/lib/theme";
-
-const HEADER_HIDE_OFFSET = 140;
+import { refreshHomeWidget } from "@/lib/widget-data";
 
 export default function TodayScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const headerHeight = React.useMemo(() => insets.top + 54, [insets.top]);
-  const headerY = React.useRef(new Animated.Value(0)).current;
-  const lastScrollY = React.useRef(0);
-  const headerVisible = React.useRef(true);
+  const isDark = useColorScheme() === "dark";
+  const { pageBg, textPrimary, textMuted, divider } = useSurface(isDark);
 
   const [todayKey, setTodayKey] = React.useState(getTodayKey());
   const [loading, setLoading] = React.useState(true);
-  const [today, setToday] = React.useState<Awaited<ReturnType<typeof getDailySummary>> | null>(null);
-  const [last7, setLast7] = React.useState<Awaited<ReturnType<typeof getLastNDaysSummaries>>>([]);
-  const [weekly, setWeekly] = React.useState<Awaited<ReturnType<typeof getWeeklyReportCard>> | null>(null);
-  const [hints, setHints] = React.useState<Awaited<ReturnType<typeof getPatternHints>>>([]);
+  const [today, setToday] = React.useState<Awaited<
+    ReturnType<typeof getDailySummary>
+  > | null>(null);
+  const [last7, setLast7] = React.useState<
+    Awaited<ReturnType<typeof getLastNDaysSummaries>>
+  >([]);
+  const [weekly, setWeekly] = React.useState<Awaited<
+    ReturnType<typeof getWeeklyReportCard>
+  > | null>(null);
+  const [hints, setHints] = React.useState<
+    Awaited<ReturnType<typeof getPatternHints>>
+  >([]);
   const [pendingCount, setPendingCount] = React.useState(0);
   const [syncing, setSyncing] = React.useState(false);
-  const [profile, setProfile] = React.useState<Awaited<ReturnType<typeof getHealthProfile>>>(null);
+  const [profile, setProfile] = React.useState<Awaited<
+    ReturnType<typeof getHealthProfile>
+  > | null>(null);
   const [recentScanId, setRecentScanId] = React.useState<string | null>(null);
   const [additivesOpen, setAdditivesOpen] = React.useState(false);
-
-  const setBarVisible = React.useCallback(
-    (visible: boolean) => {
-      if (visible === headerVisible.current) return;
-      headerVisible.current = visible;
-      Animated.timing(headerY, {
-        toValue: visible ? 0 : -HEADER_HIDE_OFFSET,
-        duration: 200,
-        useNativeDriver: true,
-      }).start();
-    },
-    [headerY],
-  );
-
-  const onScroll = React.useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const y = e.nativeEvent.contentOffset.y;
-      const dy = y - lastScrollY.current;
-      lastScrollY.current = y;
-      if (y <= 8) {
-        setBarVisible(true);
-        return;
-      }
-      if (dy > 6) setBarVisible(false);
-      else if (dy < -6) setBarVisible(true);
-    },
-    [setBarVisible],
-  );
+  const [todayScanCount, setTodayScanCount] = React.useState(0);
+  const [weekScanCount, setWeekScanCount] = React.useState(0);
+  const [todaySteps, setTodaySteps] = React.useState<number | null>(null);
 
   const load = React.useCallback(async () => {
     setLoading(true);
     const key = getTodayKey();
     setTodayKey(key);
-    const [t, s7, w, p, history] = await Promise.all([
+    const [t, s7, w, p, history, steps] = await Promise.all([
       getDailySummary(key),
       getLastNDaysSummaries(7),
       getWeeklyReportCard(),
       getHealthProfile(),
       getScanHistory(),
+      getTodaySteps(),
     ]);
     setToday(t);
     setLast7(s7);
     setWeekly(w);
     setProfile(p);
     setRecentScanId(history[0]?.id ?? null);
+    setTodayScanCount(countScansOnDay(history, key));
+    setWeekScanCount(countScansLastNDays(history, 7));
+    setTodaySteps(steps);
     const h = await getPatternHints();
     setHints(h);
     const pending = await getPendingBarcodes();
     setPendingCount(pending.length);
+    void refreshHomeWidget();
     setLoading(false);
   }, []);
 
   React.useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
+  useFocusEffect(
+    React.useCallback(() => {
+      void load();
+    }, [load]),
+  );
+
   const upfTrend = last7.map((d) => Math.round(d.ultraProcessedScoreAvg));
+  const todayLabel = React.useMemo(() => {
+    // Recompute when the calendar day key changes.
+    void todayKey;
+    return new Date().toLocaleDateString(undefined, {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+  }, [todayKey]);
 
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === "dark";
-  const { titleSize } = useFontSize();
-  const textWhite = isDark ? { color: "#ffffff" as const } : undefined;
-  const textMuted = isDark ? { color: "#a1a1aa" as const } : undefined;
+  const insightCopy =
+    last7.length >= 2 &&
+    last7[0]?.ultraProcessedScoreAvg < (last7[1]?.ultraProcessedScoreAvg ?? 0)
+      ? "UPF intensity is trending down this week — nice."
+      : todayScanCount > 0
+        ? `${todayScanCount} scan${todayScanCount === 1 ? "" : "s"} today. Open a result to see healthier swaps.`
+        : hints.length > 0
+          ? "Reaction patterns can hint at ingredients to watch."
+          : "Scan more to see trends.";
+
   return (
-    <View className="flex-1" style={{ backgroundColor: isDark ? THEME.darkBg : THEME.bgLight }}>
-      <Animated.View
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          zIndex: 20,
-          transform: [{ translateY: headerY }],
-        }}
-      >
-        <AppHeader subtitle="Insights from your recent scans" />
-      </Animated.View>
+    <View style={{ flex: 1, backgroundColor: pageBg }}>
+      <AppHeader title="Insights" showBrandMark={false} />
 
-      <Animated.ScrollView
-        className="flex-1"
-        style={{ backgroundColor: isDark ? THEME.darkBg : THEME.bgLight }}
-        contentContainerStyle={{ paddingTop: headerHeight, paddingBottom: insets.bottom + 24 }}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-      >
-      <View className="px-4 pt-2">
-      <Card
-        className="mb-3"
-        style={{
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: isDark ? 0.15 : 0.06,
-          shadowRadius: 8,
-          elevation: 3,
+      <ScrollView
+        style={{ flex: 1, backgroundColor: pageBg }}
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 16,
+          paddingBottom: Math.max(insets.bottom, 12) + 20,
         }}
       >
-        <CardHeader>
-          <RNText style={[textWhite, { fontSize: titleSize, fontWeight: "700" }]}>Daily totals</RNText>
-          <Text className="text-sm text-muted-foreground" style={textMuted}>Date: {todayKey}</Text>
-        </CardHeader>
-        <CardContent className="gap-2">
-          {today ? (
-            <>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-                {[
-                  { label: "Scans", value: today.scansCount },
-                  { label: "Sodium (mg)", value: Math.round(today.sodiumMgTotal) },
-                  { label: "Sugar (g)", value: Math.round(Number(today.sugarGTotal) || 0) },
-                  { label: "Calories (kcal)", value: Math.round(today.caloriesKcalTotal) },
-                  { label: "Avg score", value: weekly?.avgOverallScore ?? "–" },
-                  { label: "Avg UPF", value: weekly?.avgUltraProcessed ?? "–" },
-                ].map((s) => (
-                  <View
-                    key={s.label}
+        <PageIntro
+          title="How are you eating?"
+          subtitle="Today’s totals and weekly trends"
+          isDark={isDark}
+        />
+
+        <GreenHero isDark={isDark} icon={Sun} style={{ marginBottom: 12 }}>
+          <View>
+            <RNText
+              style={{
+                color: "rgba(255,255,255,0.85)",
+                fontSize: 13,
+                fontWeight: "600",
+              }}
+            >
+              Today · {todayLabel}
+            </RNText>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "flex-end",
+                justifyContent: "space-between",
+                marginTop: 8,
+              }}
+            >
+              <View>
+                <RNText
+                  style={{
+                    color: THEME.white,
+                    fontSize: 22,
+                    fontWeight: "800",
+                    letterSpacing: -0.4,
+                  }}
+                >
+                  Scans today
+                </RNText>
+                <RNText
+                  style={{
+                    color: THEME.white,
+                    fontSize: 48,
+                    fontWeight: "800",
+                    letterSpacing: -1.5,
+                    lineHeight: 52,
+                    marginTop: 2,
+                  }}
+                >
+                  {loading ? "…" : todayScanCount}
+                </RNText>
+                <RNText
+                  style={{
+                    color: "rgba(255,255,255,0.85)",
+                    fontSize: 13,
+                    fontWeight: "600",
+                    marginTop: 2,
+                  }}
+                >
+                  {weekScanCount} this week
+                </RNText>
+              </View>
+              <View
+                style={{ alignItems: "flex-end", gap: 8, paddingBottom: 4 }}
+              >
+                <View style={{ alignItems: "flex-end" }}>
+                  <RNText
+                    style={{ color: "rgba(255,255,255,0.8)", fontSize: 12 }}
+                  >
+                    Est. kcal
+                  </RNText>
+                  <RNText
                     style={{
-                      width: "31%",
-                      flexGrow: 0,
-                      flexShrink: 0,
-                      borderWidth: 1,
-                      borderLeftWidth: 3,
-                      borderRadius: 12,
-                      padding: 12,
-                      borderColor: isDark ? "#333" : THEME.borderLight,
-                      borderLeftColor: THEME.primary,
-                      backgroundColor: isDark ? "#1a1a1a" : "rgba(34,197,94,0.06)",
+                      color: THEME.white,
+                      fontSize: 22,
+                      fontWeight: "800",
+                      marginTop: 2,
                     }}
                   >
-                    <Text className="text-xs text-muted-foreground" style={textMuted}>{s.label}</Text>
-                    <Text className="text-xl font-semibold text-foreground" style={textWhite}>{s.value}</Text>
-                  </View>
-                ))}
+                    {today ? Math.round(today.caloriesKcalTotal) : "–"}
+                  </RNText>
+                </View>
+                <View style={{ alignItems: "flex-end" }}>
+                  <RNText
+                    style={{ color: "rgba(255,255,255,0.8)", fontSize: 12 }}
+                  >
+                    Est. sodium
+                  </RNText>
+                  <RNText
+                    style={{
+                      color: THEME.white,
+                      fontSize: 18,
+                      fontWeight: "700",
+                      marginTop: 2,
+                    }}
+                  >
+                    {today ? Math.round(today.sodiumMgTotal) : "–"}
+                  </RNText>
+                </View>
               </View>
-              {profile?.nutrientGoals && (profile.nutrientGoals.sodiumMgMax != null || profile.nutrientGoals.sugarGMax != null || profile.nutrientGoals.caloriesKcalMax != null) && (
-                <View className="mt-2 rounded-lg border border-border bg-muted/20 p-3">
-                  <Text className="text-xs font-medium text-muted-foreground" style={textMuted}>Daily goals</Text>
-                  {profile.nutrientGoals.sodiumMgMax != null && (
-                    <Text className="mt-1 text-sm text-foreground" style={textWhite}>
-                      Sodium: {Math.round(today.sodiumMgTotal)} / {profile.nutrientGoals.sodiumMgMax} mg
-                    </Text>
-                  )}
-                  {profile.nutrientGoals.sugarGMax != null && (
-                    <Text className="mt-0.5 text-sm text-foreground" style={textWhite}>
-                      Sugar: {Math.round(Number(today.sugarGTotal) || 0)} / {profile.nutrientGoals.sugarGMax} g
-                    </Text>
-                  )}
-                  {profile.nutrientGoals.caloriesKcalMax != null && (
-                    <Text className="mt-0.5 text-sm text-foreground" style={textWhite}>
-                      Calories: {Math.round(today.caloriesKcalTotal)} / {profile.nutrientGoals.caloriesKcalMax} kcal
-                    </Text>
-                  )}
-                </View>
-              )}
-              {(today.criticalAlertsCount > 0 || today.warningAlertsCount > 0) && (
-                <View className="mt-2 rounded-lg border border-warning bg-warning/10 p-3">
-                  <Text className="font-medium text-foreground" style={textWhite}>Alerts today</Text>
-                  <Text className="text-sm text-muted-foreground" style={textMuted}>
-                    Critical: {today.criticalAlertsCount} · Warnings: {today.warningAlertsCount}
-                  </Text>
-                </View>
-              )}
-            </>
-          ) : (
-            <Text className="text-muted-foreground" style={textMuted}>{loading ? "Loading..." : "No data yet."}</Text>
-          )}
-        </CardContent>
-      </Card>
+            </View>
+          </View>
+        </GreenHero>
 
-      {pendingCount > 0 && (
-        <Card className="mb-3">
-          <CardHeader>
-            <CardTitle style={textWhite}>Offline pending lookups</CardTitle>
-            <Text className="text-sm text-muted-foreground" style={textMuted}>
-              You have {pendingCount} scanned barcodes waiting to be resolved when online.
-            </Text>
-          </CardHeader>
-          <CardContent>
-            <Button
+        <SectionHeader title="Today" isDark={isDark} />
+        <RNText
+          style={{
+            color: textMuted,
+            fontSize: 12,
+            marginTop: -4,
+            marginBottom: 10,
+            lineHeight: 16,
+          }}
+        >
+          Totals use each product’s serving when known; otherwise ~per 100g per
+          scan — not a full food diary.
+        </RNText>
+
+        {loading && !today ? (
+          <SurfaceCard isDark={isDark} style={{ marginBottom: 16 }}>
+            <ActivityIndicator color={THEME.primaryBright} />
+          </SurfaceCard>
+        ) : today ? (
+          <View style={{ gap: 12, marginBottom: 16 }}>
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <ActionTile
+                label={String(todayScanCount)}
+                sub="Today"
+                icon={ScanBarcode}
+                isDark={isDark}
+              />
+              <ActionTile
+                label={`${Math.round(today.caloriesKcalTotal)}`}
+                sub="Est. kcal"
+                icon={Flame}
+                isDark={isDark}
+              />
+              <ActionTile
+                label={`${Math.round(today.sodiumMgTotal)}`}
+                sub="Est. sodium"
+                icon={Activity}
+                isDark={isDark}
+              />
+            </View>
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <ActionTile
+                label={`${Math.round(Number(today.sugarGTotal) || 0)} g`}
+                sub="Est. sugar"
+                icon={Droplets}
+                isDark={isDark}
+                style={{ flex: 1 }}
+              />
+              {todaySteps != null ? (
+                <ActionTile
+                  label={todaySteps.toLocaleString()}
+                  sub="Steps today"
+                  icon={Footprints}
+                  isDark={isDark}
+                  style={{ flex: 1 }}
+                />
+              ) : recentScanId ? (
+                <Pressable
+                  onPress={() => router.push(`/results/${recentScanId}`)}
+                  style={{
+                    flex: 1,
+                    borderRadius: 20,
+                    backgroundColor: THEME.primary,
+                    padding: 14,
+                    minHeight: 112,
+                    justifyContent: "space-between",
+                    overflow: "hidden",
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 13,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: "rgba(255,255,255,0.18)",
+                    }}
+                  >
+                    <Sparkles size={20} color={THEME.white} strokeWidth={2.2} />
+                  </View>
+                  <View>
+                    <RNText
+                      style={{
+                        color: THEME.white,
+                        fontSize: 15,
+                        fontWeight: "700",
+                      }}
+                    >
+                      Last scan
+                    </RNText>
+                    <RNText
+                      style={{
+                        color: "rgba(255,255,255,0.85)",
+                        fontSize: 11.5,
+                        marginTop: 2,
+                      }}
+                    >
+                      Open result
+                    </RNText>
+                  </View>
+                </Pressable>
+              ) : (
+                <ActionTile
+                  label="–"
+                  sub="No scans yet"
+                  icon={Sparkles}
+                  isDark={isDark}
+                />
+              )}
+            </View>
+          </View>
+        ) : (
+          <SurfaceCard isDark={isDark} style={{ marginBottom: 16 }}>
+            <RNText style={{ color: textMuted, fontSize: 14 }}>
+              No scans yet today. Scan something to fill this in.
+            </RNText>
+          </SurfaceCard>
+        )}
+
+        {today &&
+        profile?.nutrientGoals &&
+        (profile.nutrientGoals.sodiumMgMax != null ||
+          profile.nutrientGoals.sugarGMax != null ||
+          profile.nutrientGoals.caloriesKcalMax != null) ? (
+          <SurfaceCard isDark={isDark} style={{ marginBottom: 14, gap: 8 }}>
+            <RNText
+              style={{ color: textPrimary, fontSize: 15, fontWeight: "700" }}
+            >
+              Daily goals
+            </RNText>
+            {profile.nutrientGoals.sodiumMgMax != null ? (
+              <GoalBar
+                label="Sodium"
+                current={Math.round(today.sodiumMgTotal)}
+                max={profile.nutrientGoals.sodiumMgMax}
+                unit="mg"
+                isDark={isDark}
+                textMuted={textMuted}
+                textPrimary={textPrimary}
+              />
+            ) : null}
+            {profile.nutrientGoals.sugarGMax != null ? (
+              <GoalBar
+                label="Sugar"
+                current={Math.round(Number(today.sugarGTotal) || 0)}
+                max={profile.nutrientGoals.sugarGMax}
+                unit="g"
+                isDark={isDark}
+                textMuted={textMuted}
+                textPrimary={textPrimary}
+              />
+            ) : null}
+            {profile.nutrientGoals.caloriesKcalMax != null ? (
+              <GoalBar
+                label="Calories"
+                current={Math.round(today.caloriesKcalTotal)}
+                max={profile.nutrientGoals.caloriesKcalMax}
+                unit="kcal"
+                isDark={isDark}
+                textMuted={textMuted}
+                textPrimary={textPrimary}
+              />
+            ) : null}
+          </SurfaceCard>
+        ) : null}
+
+        {today &&
+        (today.criticalAlertsCount > 0 || today.warningAlertsCount > 0) ? (
+          <View
+            style={{
+              borderRadius: 20,
+              borderWidth: 1,
+              borderColor: isDark ? "#5c3a10" : "#fde68a",
+              backgroundColor: isDark ? "#1c1508" : "#fffbeb",
+              padding: 14,
+              marginBottom: 14,
+            }}
+          >
+            <RNText
+              style={{ color: textPrimary, fontSize: 14, fontWeight: "700" }}
+            >
+              Alerts today
+            </RNText>
+            <RNText style={{ color: textMuted, fontSize: 13, marginTop: 2 }}>
+              Critical: {today.criticalAlertsCount} · Warnings:{" "}
+              {today.warningAlertsCount}
+            </RNText>
+          </View>
+        ) : null}
+
+        {pendingCount > 0 ? (
+          <SurfaceCard isDark={isDark} style={{ marginBottom: 14, gap: 10 }}>
+            <RNText
+              style={{ color: textPrimary, fontSize: 15, fontWeight: "700" }}
+            >
+              Offline pending
+            </RNText>
+            <RNText style={{ color: textMuted, fontSize: 13 }}>
+              {pendingCount} barcode{pendingCount === 1 ? "" : "s"} waiting to
+              sync.
+            </RNText>
+            <Pressable
               onPress={async () => {
                 setSyncing(true);
                 await syncPendingLookups();
@@ -229,123 +460,203 @@ export default function TodayScreen() {
                 setSyncing(false);
               }}
               disabled={syncing}
-              style={isDark ? { borderWidth: 1, borderColor: "#525252" } : undefined}
+              style={{
+                alignSelf: "flex-start",
+                backgroundColor: THEME.primary,
+                borderRadius: 14,
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                opacity: syncing ? 0.7 : 1,
+              }}
             >
-              <Text className="text-primary-foreground">
+              <RNText
+                style={{ color: THEME.white, fontSize: 14, fontWeight: "700" }}
+              >
                 {syncing ? "Syncing…" : "Sync now"}
-              </Text>
-            </Button>
-          </CardContent>
-        </Card>
-      )}
+              </RNText>
+            </Pressable>
+          </SurfaceCard>
+        ) : null}
 
-      {(last7.length >= 2 || hints.length > 0) && (
-        <Card className="mb-3">
-          <CardHeader>
-            <CardTitle style={textWhite}>Insight</CardTitle>
-            <Text className="text-sm text-muted-foreground" style={textMuted}>
-              {last7.length >= 2 && last7[0]?.ultraProcessedScoreAvg < (last7[1]?.ultraProcessedScoreAvg ?? 0)
-                ? "UPF intensity is trending down this week — nice."
-                : today && today.scansCount > 0
-                  ? `${today.scansCount} scan${today.scansCount === 1 ? "" : "s"} today. Open a result to see healthier swaps.`
-                  : hints.length > 0
-                    ? "Reaction patterns can hint at ingredients to watch."
-                    : "Scan more to see trends."}
-            </Text>
-          </CardHeader>
-          {recentScanId && (
-            <CardContent className="pt-0">
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={() => router.push(`/results/${recentScanId}`)}
+        {(last7.length >= 2 || hints.length > 0 || todayScanCount > 0) && (
+          <SurfaceCard isDark={isDark} style={{ marginBottom: 14, gap: 8 }}>
+            <RNText
+              style={{ color: textPrimary, fontSize: 15, fontWeight: "700" }}
+            >
+              Insight
+            </RNText>
+            <RNText style={{ color: textMuted, fontSize: 13, lineHeight: 19 }}>
+              {insightCopy}
+            </RNText>
+          </SurfaceCard>
+        )}
+
+        <SectionHeader title="7-day trend" isDark={isDark} />
+        <SurfaceCard isDark={isDark} style={{ marginBottom: 14 }}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <RNText style={{ color: textMuted, fontSize: 12 }}>
+                Ultra-processed intensity
+              </RNText>
+              <RNText
                 style={{
-                  borderWidth: 2,
-                  borderColor: THEME.primary,
-                  borderRadius: 10,
-                  paddingVertical: 10,
-                  paddingHorizontal: 16,
-                  alignItems: "center",
+                  color: textPrimary,
+                  fontSize: 15,
+                  fontWeight: "700",
+                  marginTop: 6,
                 }}
               >
-                <Text style={{ color: isDark ? "#fff" : "#111", fontWeight: "600", fontSize: 14 }}>Open last scan → swaps</Text>
-              </TouchableOpacity>
-            </CardContent>
-          )}
-        </Card>
-      )}
-
-      <Card className="mb-3">
-        <CardHeader>
-          <CardTitle style={textWhite}>7-day trend</CardTitle>
-          <Text className="text-sm text-muted-foreground" style={textMuted}>Ultra-processed intensity (lower is better)</Text>
-        </CardHeader>
-        <CardContent className="flex-row items-center justify-between">
-          <View>
-            <Text className="text-foreground" style={textWhite}>
-              Avg UPF: {weekly ? weekly.avgUltraProcessed : 0}
-            </Text>
-            <Text className="text-xs text-muted-foreground" style={textMuted}>
-              Scans: {weekly ? weekly.totalScans : 0} · Critical: {weekly ? weekly.totalCriticalAlerts : 0}
-            </Text>
+                Avg UPF {weekly ? weekly.avgUltraProcessed : 0}
+              </RNText>
+              <RNText style={{ color: textMuted, fontSize: 12, marginTop: 2 }}>
+                {weekScanCount} scans this week ·{" "}
+                {weekly ? weekly.totalCriticalAlerts : 0} critical
+              </RNText>
+            </View>
+            <Sparkline values={upfTrend.length ? upfTrend : [0, 0]} />
           </View>
-          <Sparkline values={upfTrend.length ? upfTrend : [0, 0]} />
-        </CardContent>
-      </Card>
+        </SurfaceCard>
 
-      {weekly && weekly.topAdditives.length > 0 && (
-        <Card>
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={() => setAdditivesOpen((v) => !v)}
+        {weekly && weekly.topAdditives.length > 0 ? (
+          <SurfaceCard
+            isDark={isDark}
+            padded={false}
+            style={{ marginBottom: 14 }}
           >
-            <CardHeader>
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                <CardTitle style={textWhite}>Top additives this week</CardTitle>
-                <Text style={{ fontSize: 16, color: isDark ? "#a1a1aa" : "#6b7280" }}>
-                  {additivesOpen ? "▲" : "▼"}
-                </Text>
-              </View>
-            </CardHeader>
-          </TouchableOpacity>
-          {additivesOpen && (
-            <CardContent className="gap-2">
-              {weekly.topAdditives.map((a) => (
-                <View key={a.key} className="flex-row items-center justify-between rounded-lg border border-border bg-muted/30 p-3">
-                  <Text className="text-foreground" style={textWhite}>{a.key}</Text>
-                  <Text className="text-sm text-muted-foreground" style={textMuted}>{a.count}</Text>
-                </View>
-              ))}
-            </CardContent>
-          )}
-        </Card>
-      )}
+            <Pressable
+              onPress={() => setAdditivesOpen((v) => !v)}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingHorizontal: 16,
+                paddingVertical: 14,
+              }}
+            >
+              <RNText
+                style={{ color: textPrimary, fontSize: 15, fontWeight: "700" }}
+              >
+                Top additives this week
+              </RNText>
+              <ChevronDown
+                size={18}
+                color={textMuted}
+                style={{
+                  transform: [{ rotate: additivesOpen ? "180deg" : "0deg" }],
+                }}
+              />
+            </Pressable>
+            {additivesOpen
+              ? weekly.topAdditives.map((a) => (
+                  <View
+                    key={a.key}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingHorizontal: 16,
+                      paddingVertical: 12,
+                      borderTopWidth: 1,
+                      borderTopColor: divider,
+                    }}
+                  >
+                    <RNText
+                      style={{
+                        color: textPrimary,
+                        fontSize: 14,
+                        fontWeight: "500",
+                        flex: 1,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {a.key}
+                    </RNText>
+                    <RNText
+                      style={{
+                        color: THEME.primaryBright,
+                        fontSize: 14,
+                        fontWeight: "700",
+                      }}
+                    >
+                      {a.count}
+                    </RNText>
+                  </View>
+                ))
+              : null}
+          </SurfaceCard>
+        ) : null}
 
-      {hints.length > 0 && (
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => router.push("/pattern-hints")}
-          className="mt-3"
-          style={{
-            borderWidth: 1,
-            borderLeftWidth: 3,
-            borderColor: isDark ? "#333" : THEME.borderLight,
-            borderLeftColor: THEME.primary,
-            borderRadius: 12,
-            padding: 14,
-            backgroundColor: isDark ? "#1a1a1a" : "rgba(34,197,94,0.06)",
-          }}
-        >
-          <Text style={{ fontSize: 14, fontWeight: "600", color: isDark ? "#fff" : "#111" }}>
-            Pattern hints
-          </Text>
-          <Text style={{ fontSize: 12, color: isDark ? "#a1a1aa" : "#6b7280", marginTop: 2 }}>
-            {hints.length} pattern{hints.length !== 1 ? "s" : ""} found · Tap to view →
-          </Text>
-        </TouchableOpacity>
-      )}
-      </View>
-      </Animated.ScrollView>
+        {hints.length > 0 ? (
+          <ActionTile
+            label="Pattern hints"
+            sub={`${hints.length} pattern${hints.length !== 1 ? "s" : ""} found`}
+            icon={Sparkles}
+            isDark={isDark}
+            onPress={() => router.push("/pattern-hints")}
+            style={{ flex: undefined, width: "100%" }}
+          />
+        ) : null}
+      </ScrollView>
     </View>
   );
 }
 
+function GoalBar({
+  label,
+  current,
+  max,
+  unit,
+  isDark,
+  textMuted,
+  textPrimary,
+}: {
+  label: string;
+  current: number;
+  max: number;
+  unit: string;
+  isDark: boolean;
+  textMuted: string;
+  textPrimary: string;
+}) {
+  const pct = Math.min(100, Math.round((current / Math.max(max, 1)) * 100));
+  return (
+    <View style={{ gap: 4 }}>
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "space-between",
+        }}
+      >
+        <RNText style={{ color: textMuted, fontSize: 12 }}>{label}</RNText>
+        <RNText style={{ color: textPrimary, fontSize: 12, fontWeight: "600" }}>
+          {current} / {max} {unit}
+        </RNText>
+      </View>
+      <View
+        style={{
+          height: 8,
+          borderRadius: 999,
+          backgroundColor: isDark ? "#1e2a22" : "#eef5f0",
+          overflow: "hidden",
+        }}
+      >
+        <View
+          style={{
+            width: `${pct}%`,
+            height: "100%",
+            borderRadius: 999,
+            backgroundColor:
+              pct >= 100 ? "#ef4444" : pct >= 80 ? "#f59e0b" : THEME.primary,
+          }}
+        />
+      </View>
+    </View>
+  );
+}

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Scores &amp; insights — FoodScan</title>
+    <meta
+      name="description"
+      content="How FoodScan frames meal and product scores, ingredient-level views, exposure exploration, and swaps—with clear limits on medical claims."
+    />
+    <link rel="icon" href="images/icon.png" type="image/png" sizes="any" />
+    <link rel="stylesheet" href="./styles.css" />
+    <meta name="theme-color" content="#14532d" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="index.html">
+          <img src="images/icon.png" alt="" width="40" height="40" class="brand-img" decoding="async" />
+          <span>FoodScan</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="index.html">Home</a>
+          <a href="scanning.html">Scanning</a>
+          <a href="scores-insights.html" class="nav-active" aria-current="page">Scores</a>
+          <a href="assistant.html">Assistant</a>
+          <a href="privacy-security.html">Privacy</a>
+          <a href="faq.html">FAQ</a>
+          <a class="btn btn-primary" href="download.html">App Store</a>
+        </nav>
+      </div>
+    </header>
+
+    <header class="page-head">
+      <div class="wrap">
+        <h1>Scores &amp; insights</h1>
+        <p class="lede">
+          FoodScan aggregates signals—ingredients, macros, additives, and pattern heuristics—into
+          views you can navigate. The goal is <strong>explainability over hype</strong>: show drivers,
+          not a single green checkmark that hides the tradeoffs.
+        </p>
+      </div>
+    </header>
+
+    <article class="prose wrap">
+      <div class="callout">
+        <strong>Medical boundary:</strong> Nothing in FoodScan is a diagnosis, prescription, or
+        allergy guarantee. Always follow your clinician’s guidance and packaging allergen
+        statements.
+      </div>
+
+      <h2>Meal and product scores</h2>
+      <p>
+        Scores compress many dimensions into a glanceable number. Underneath, the app keeps
+        <strong>subscores and drivers</strong>—for example, ultra-processed patterns, sugar load,
+        sodium density, or additive clusters—so you can see <em>why</em> a number moved, not only
+        that it moved.
+      </p>
+      <p>
+        Scores are <strong>relative heuristics</strong> tuned for comparability within the app’s
+        models. They are not universal “health grades” recognized by regulators, and they will
+        disagree with other apps by design when weightings differ.
+      </p>
+
+      <h2>Ingredient-level framing</h2>
+      <p>
+        Lists are parsed into structures the UI can filter and explain: E-numbers mapped to common
+        names where possible, order preserved for concentration intuition, and synergy notes where the
+        product’s rule set surfaces interactions worth reading about—not folklore, but
+        documentation you can inspect.
+      </p>
+
+      <h2>Exposure and long-term views</h2>
+      <p>
+        “Exposure” sections explore <strong>frequency and combination</strong> ideas—how often
+        classes of additives or nutrient patterns appear across your history. This is an
+        exploratory lens for people optimizing diet quality, not a biomarker tracker and not a
+        toxicity meter.
+      </p>
+
+      <h2>Swaps</h2>
+      <p>
+        Swap suggestions aim for <strong>actionable alternatives</strong>: same aisle, similar use
+        case, different ingredient or nutrition profile. They depend on search and ranking over
+        product catalogs; availability varies by geography and retailer. Treat a swap as a starting
+        point you verify in store.
+      </p>
+
+      <h2>Related reading</h2>
+      <ul>
+        <li><a href="scanning.html">Inputs feeding these models</a></li>
+        <li><a href="assistant.html">Asking questions against a scorecard</a></li>
+        <li><a href="faq.html">Common interpretation pitfalls</a></li>
+      </ul>
+    </article>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <a class="brand" href="index.html">
+          <img src="images/icon.png" alt="" width="28" height="28" class="brand-img" decoding="async" />
+          <span>FoodScan</span>
+        </a>
+        <nav class="footer-nav" aria-label="Footer">
+          <a href="scanning.html">Scanning</a>
+          <a href="scores-insights.html">Scores</a>
+          <a href="assistant.html">Assistant</a>
+          <a href="privacy-security.html">Privacy</a>
+          <a href="faq.html">FAQ</a>
+          <a href="download.html">App Store</a>
+        </nav>
+        <p class="footer-meta">
+          © <span id="y"></span> FoodScan ·
+          <a href="https://github.com/reachrith09-arch/FoodScan" rel="noopener noreferrer">GitHub</a>
+        </p>
+      </div>
+    </footer>
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+    </script>
+  </body>
+</html>

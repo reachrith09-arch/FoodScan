@@ -1,159 +1,192 @@
 import * as React from "react";
-import { View } from "react-native";
-import Svg, { Circle, Defs, G, LinearGradient, Polygon, Stop } from "react-native-svg";
-import { Text } from "@/components/ui/text";
-import { THEME } from "@/lib/theme";
+import { Text as RNText, View } from "react-native";
+import Svg, { Circle, Defs, LinearGradient, Stop } from "react-native-svg";
+import { scoreBandLabel, scorePalette } from "@/lib/score-style";
 
 interface ScoreGaugeProps {
   score: number; // 0-100
-  label: string;
+  label?: string;
   size?: number;
   isDark?: boolean;
+  /** When false, only the ring + number (parent can show the band pill). */
+  showLabel?: boolean;
 }
 
-// Gradient: deep blue → teal → neon green (like reference)
-const GRADIENT_COLORS = {
-  blue: "#0077b6",
-  teal: "#06b6d4",
-  green: "#00d68f",
-  greenBright: THEME.primaryBright,
-};
+export function ScoreGauge({
+  score,
+  label,
+  size = 120,
+  isDark = false,
+  showLabel = true,
+}: ScoreGaugeProps) {
+  const clamped = Math.max(0, Math.min(100, Math.round(score)));
+  const colors = scorePalette(clamped);
+  const displayLabel = label?.trim() || scoreBandLabel(clamped);
+  const uid = React.useId().replace(/:/g, "");
 
-export function ScoreGauge({ score, label, size = 120, isDark = false }: ScoreGaugeProps) {
-  const clamped = Math.max(0, Math.min(100, score));
-  const strokeWidth = 14;
+  const strokeWidth = Math.max(11, Math.round(size * 0.11));
+  const pad = Math.max(6, Math.round(strokeWidth * 0.55));
+  const svgSize = size + pad * 2;
+  const cx = svgSize / 2;
+  const cy = svgSize / 2;
   const r = (size - strokeWidth) / 2;
-  const cx = size / 2;
-  const cy = size / 2;
-  const c = 2 * Math.PI * r;
-  const progress = (clamped / 100) * c;
+  const circumference = 2 * Math.PI * r;
+  const progress = (clamped / 100) * circumference;
+  const gap = Math.max(0, circumference - progress);
 
-  // Arc starts at 6 o'clock (rotation 90). Pointer angle: 90° + progress (clockwise from bottom)
-  const angleDeg = 90 + (clamped / 100) * 360;
-  const outerR = r + strokeWidth / 2 + 4;
-  const pointerX = cx + outerR * Math.cos((angleDeg * Math.PI) / 180);
-  const pointerY = cy + outerR * Math.sin((angleDeg * Math.PI) / 180);
+  const angleRad = (-90 + (clamped / 100) * 360) * (Math.PI / 180);
+  const knobX = cx + r * Math.cos(angleRad);
+  const knobY = cy + r * Math.sin(angleRad);
 
-  const scoreColor = isDark ? "#ffffff" : "#111827";
-  const labelColor = isDark ? "#a1a1aa" : "#6b7280";
-  const innerGlow = isDark
-    ? "rgba(0, 119, 182, 0.12)"
-    : "rgba(34, 197, 94, 0.08)";
+  const scoreColor = isDark ? "#fafafa" : "#0f172a";
+  const trackColor = isDark ? "rgba(255,255,255,0.1)" : "rgba(15,23,42,0.1)";
+  const glow = isDark ? colors.softDark : colors.soft;
+  const gradId = `scoreGrad-${uid}`;
 
   return (
-    <View className="items-center justify-center">
+    <View style={{ alignItems: "center", justifyContent: "center" }}>
       <View
         style={{
-          width: size + 32,
-          height: size + 32,
+          width: svgSize,
+          height: svgSize,
           alignItems: "center",
           justifyContent: "center",
-          borderRadius: (size + 32) / 2,
-          backgroundColor: innerGlow,
+          overflow: "hidden",
         }}
       >
-        <View style={{ width: size + 20, height: size + 20 }}>
-          <Svg width={size + 20} height={size + 20} viewBox={`0 0 ${size + 20} ${size + 20}`}>
-            <Defs>
-              <LinearGradient
-                id="ringGradient"
-                x1="0"
-                y1="0.5"
-                x2="1"
-                y2="0.5"
-                gradientUnits="objectBoundingBox"
-              >
-                <Stop offset="0" stopColor={GRADIENT_COLORS.blue} stopOpacity={1} />
-                <Stop offset="0.5" stopColor={GRADIENT_COLORS.teal} stopOpacity={1} />
-                <Stop offset="1" stopColor={GRADIENT_COLORS.greenBright} stopOpacity={1} />
-              </LinearGradient>
-            </Defs>
-            <G transform={`translate(10, 10)`}>
-              {/* Glow layer: wider, softer stroke behind main ring */}
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            width: size * 0.58,
+            height: size * 0.58,
+            borderRadius: size,
+            backgroundColor: glow,
+          }}
+        />
+
+        <Svg width={svgSize} height={svgSize}>
+          <Defs>
+            <LinearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <Stop offset="0%" stopColor={colors.from} />
+              <Stop offset="100%" stopColor={colors.to} />
+            </LinearGradient>
+          </Defs>
+
+          <Circle
+            cx={cx}
+            cy={cy}
+            r={r}
+            stroke={trackColor}
+            strokeWidth={strokeWidth}
+            fill="none"
+            strokeLinecap="round"
+          />
+
+          {clamped > 0 ? (
+            <Circle
+              cx={cx}
+              cy={cy}
+              r={r}
+              stroke={`url(#${gradId})`}
+              strokeWidth={strokeWidth + 6}
+              fill="none"
+              strokeDasharray={`${progress} ${gap}`}
+              strokeLinecap="round"
+              strokeOpacity={0.22}
+              rotation={-90}
+              originX={cx}
+              originY={cy}
+            />
+          ) : null}
+
+          {clamped > 0 ? (
+            <Circle
+              cx={cx}
+              cy={cy}
+              r={r}
+              stroke={`url(#${gradId})`}
+              strokeWidth={strokeWidth}
+              fill="none"
+              strokeDasharray={`${progress} ${gap}`}
+              strokeLinecap="round"
+              rotation={-90}
+              originX={cx}
+              originY={cy}
+            />
+          ) : null}
+
+          {clamped > 0 ? (
+            <>
               <Circle
-                cx={cx}
-                cy={cy}
-                r={r + 2}
-                stroke="url(#ringGradient)"
-                strokeWidth={strokeWidth + 6}
-                fill="none"
-                strokeOpacity={0.35}
-                strokeDasharray={`${progress} ${c + 20}`}
-                strokeLinecap="round"
-                rotation={90}
-                originX={cx}
-                originY={cy}
+                cx={knobX}
+                cy={knobY}
+                r={strokeWidth * 0.5}
+                fill={colors.to}
+                opacity={0.3}
               />
-              {/* Track */}
               <Circle
-                cx={cx}
-                cy={cy}
-                r={r}
-                stroke={isDark ? "rgba(82,82,82,0.6)" : "rgba(148,163,184,0.3)"}
-                strokeWidth={strokeWidth}
-                fill="none"
+                cx={knobX}
+                cy={knobY}
+                r={strokeWidth * 0.34}
+                fill={isDark ? "#0a0a0a" : "#ffffff"}
+                stroke={colors.from}
+                strokeWidth={2}
               />
-              {/* Gradient progress ring */}
-              <Circle
-                cx={cx}
-                cy={cy}
-                r={r}
-                stroke="url(#ringGradient)"
-                strokeWidth={strokeWidth}
-                fill="none"
-                strokeDasharray={`${progress} ${c - progress}`}
-                strokeLinecap="round"
-                rotation={90}
-                originX={cx}
-                originY={cy}
-              />
-              {/* Pointer triangle - tip at origin, points outward after rotate */}
-              <G transform={`translate(${pointerX}, ${pointerY}) rotate(${angleDeg})`}>
-                <Polygon
-                  points="0,-6 -4,5 4,5"
-                  fill={isDark ? "rgba(255,255,255,0.9)" : "#ffffff"}
-                  stroke={isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.08)"}
-                  strokeWidth={1}
-                />
-              </G>
-            </G>
-          </Svg>
-          <View
-            className="absolute inset-0 items-center justify-center"
-            style={{ left: 10, right: 10, top: 10, bottom: 10 }}
+            </>
+          ) : null}
+        </Svg>
+
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: 0,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <RNText
+            style={{
+              color: scoreColor,
+              fontSize: Math.max(26, Math.round(size * 0.3)),
+              fontWeight: "800",
+              letterSpacing: -1.2,
+              lineHeight: Math.max(30, Math.round(size * 0.34)),
+            }}
           >
-            <Text
-              className="font-bold text-foreground"
-              style={[
-                scoreColor ? { color: scoreColor } : undefined,
-                {
-                  fontSize: 40,
-                  textShadowColor: isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.06)",
-                  textShadowOffset: { width: 0, height: 0 },
-                  textShadowRadius: isDark ? 8 : 4,
-                },
-              ]}
-            >
-              {clamped}
-            </Text>
-            <Text
-              className="mt-0.5 font-medium text-muted-foreground"
-              style={[
-                labelColor ? { color: labelColor } : undefined,
-                {
-                  fontSize: 12,
-                  letterSpacing: 1,
-                  textShadowColor: isDark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.04)",
-                  textShadowOffset: { width: 0, height: 0 },
-                  textShadowRadius: 4,
-                },
-              ]}
-            >
-              {label}
-            </Text>
-          </View>
+            {clamped}
+          </RNText>
         </View>
       </View>
+
+      {showLabel ? (
+        <View
+          style={{
+            marginTop: 8,
+            paddingHorizontal: 10,
+            paddingVertical: 4,
+            borderRadius: 999,
+            backgroundColor: isDark ? colors.chip : colors.chipLight,
+            alignSelf: "center",
+          }}
+        >
+          <RNText
+            style={{
+              color: isDark ? colors.chipText : colors.to,
+              fontSize: size < 110 ? 9 : 10,
+              fontWeight: "800",
+              letterSpacing: 1.1,
+              textTransform: "uppercase",
+            }}
+          >
+            {displayLabel}
+          </RNText>
+        </View>
+      ) : null}
     </View>
   );
 }

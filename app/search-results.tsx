@@ -4,29 +4,46 @@ import * as React from "react";
 import {
   ActivityIndicator,
   Pressable,
+  Text as RNText,
   ScrollView,
   useColorScheme,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Button } from "@/components/ui/button.native";
-import { Text } from "@/components/ui/text";
-import { addToScanHistory, getHealthProfile } from "@/lib/storage";
+import { getDisplayBrand, getDisplayProductName } from "@/lib/product-display";
 import { analyzeProduct } from "@/lib/scoring";
-import { searchProductsUnified, enrichProduct } from "@/lib/search-products-online";
+import {
+  enrichProduct,
+  searchProductsUnified,
+} from "@/lib/search-products-online";
 import { getLastSearchResults } from "@/lib/search-results-store";
-import { getDisplayProductName } from "@/lib/product-display";
-import type { ProductResult } from "@/types/food";
-import type { ScanResult } from "@/types/food";
+import { addToScanHistory, getHealthProfile } from "@/lib/storage";
+import { THEME } from "@/lib/theme";
+import type { ProductResult, ScanResult } from "@/types/food";
+
+function kcalFor(product: ProductResult): number | null {
+  const n = product.nutriments;
+  if (!n) return null;
+  const v = n["energy-kcal_100g"] ?? n.energy;
+  return v != null && Number.isFinite(v) ? Math.round(v) : null;
+}
 
 export default function SearchResultsScreen() {
   const router = useRouter();
   const { q } = useLocalSearchParams<{ q?: string }>();
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
-  const [products, setProducts] = React.useState<ProductResult[]>(() => getLastSearchResults());
+  const [products, setProducts] = React.useState<ProductResult[]>(() =>
+    getLastSearchResults(),
+  );
   const [loading, setLoading] = React.useState(false);
   const [selecting, setSelecting] = React.useState(false);
+
+  const pageBg = isDark ? THEME.darkBg : THEME.bgLight;
+  const cardBg = isDark ? "#121a14" : THEME.white;
+  const border = isDark ? "#243328" : THEME.borderLight;
+  const textPrimary = isDark ? "#f4f4f5" : THEME.darkGrey;
+  const textMuted = isDark ? "#a1a1aa" : THEME.mutedGrey;
 
   const query = typeof q === "string" ? decodeURIComponent(q || "").trim() : "";
 
@@ -39,7 +56,12 @@ export default function SearchResultsScreen() {
     let cancelled = false;
     setLoading(true);
     getHealthProfile()
-      .then((profile) => searchProductsUnified(query, { pageSize: 30, countryCode: profile?.countryCode }))
+      .then((profile) =>
+        searchProductsUnified(query, {
+          pageSize: 30,
+          countryCode: profile?.countryCode,
+        }),
+      )
       .then((list) => {
         if (!cancelled) setProducts(list);
       })
@@ -52,7 +74,7 @@ export default function SearchResultsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [query]);
+  }, [query, products.length]);
 
   const onSelectProduct = async (product: ProductResult) => {
     setSelecting(true);
@@ -76,111 +98,195 @@ export default function SearchResultsScreen() {
     }
   };
 
-  const cardBg = isDark ? "#141414" : "#ffffff";
-  const borderColor = isDark ? "#333" : "#e2e8f0";
-  const mutedColor = isDark ? "#a1a1aa" : "#64748b";
-
   return (
-    <View
-      className="flex-1"
-      style={{
-        backgroundColor: isDark ? "#0a0a0a" : "#f8fafc",
-        paddingTop: insets.top + 12,
-        paddingBottom: insets.bottom + 24,
-        paddingHorizontal: 20,
-      }}
-    >
-      <View className="mb-4 flex-row items-center justify-between">
-        <Button
-          variant="outline"
-          size="icon"
-          onPress={() => router.back()}
-          accessibilityLabel="Back"
-          className="rounded-xl border-border"
-          style={isDark ? { borderColor: "#525252" } : undefined}
-        >
-          <ArrowLeft size={22} color={isDark ? "#f4f4f5" : "#18181b"} />
-        </Button>
-        <Text
-          className="text-lg font-semibold"
-          style={{ color: isDark ? "#f4f4f5" : "#18181b" }}
-        >
-          Pick a product
-        </Text>
-        <View style={{ width: 40 }} />
+    <View style={{ flex: 1, backgroundColor: pageBg }}>
+      <View
+        style={{
+          paddingTop: 8,
+          backgroundColor: isDark ? THEME.darkCard : THEME.cardLight,
+          borderBottomWidth: 1,
+          borderBottomColor: isDark ? THEME.borderDark : THEME.borderLight,
+          paddingHorizontal: 12,
+          paddingBottom: 12,
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Pressable
+            onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            style={{
+              width: 40,
+              height: 40,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <ArrowLeft size={22} color={textPrimary} strokeWidth={2} />
+          </Pressable>
+          <View style={{ flex: 1, marginLeft: 4 }}>
+            <RNText
+              style={{ fontSize: 18, fontWeight: "700", color: textPrimary }}
+              numberOfLines={1}
+            >
+              Pick a product
+            </RNText>
+            {query ? (
+              <RNText
+                style={{ color: textMuted, fontSize: 13, marginTop: 1 }}
+                numberOfLines={1}
+              >
+                Results for &quot;{query}&quot;
+              </RNText>
+            ) : null}
+          </View>
+        </View>
       </View>
-
-      {query ? (
-        <Text
-          className="mb-3 text-sm"
-          style={{ color: mutedColor }}
-        >
-          Results for &quot;{query}&quot;
-        </Text>
-      ) : null}
 
       {loading ? (
         <View style={{ paddingVertical: 48, alignItems: "center" }}>
-          <ActivityIndicator size="large" color="#22c55e" />
-          <Text className="mt-3 text-sm" style={{ color: mutedColor }}>
+          <ActivityIndicator size="large" color={THEME.primaryBright} />
+          <RNText style={{ color: textMuted, fontSize: 14, marginTop: 12 }}>
             Searching…
-          </Text>
+          </RNText>
         </View>
       ) : products.length === 0 ? (
-        <View style={{ paddingVertical: 48, alignItems: "center", paddingHorizontal: 24, gap: 12 }}>
-          <Text className="text-center text-base" style={{ color: mutedColor }}>
-            No matches for that search. Try another term or check your connection.
-          </Text>
-          <Button
-            variant="outline"
-            onPress={() => router.back()}
+        <View
+          style={{
+            paddingVertical: 48,
+            alignItems: "center",
+            paddingHorizontal: 24,
+            gap: 16,
+          }}
+        >
+          <RNText
+            style={{
+              color: textMuted,
+              fontSize: 15,
+              textAlign: "center",
+              lineHeight: 22,
+            }}
           >
-            <Text style={{ color: isDark ? "#f4f4f5" : "#18181b" }}>Back to search</Text>
-          </Button>
+            No matches for that search. Try another term or check your
+            connection.
+          </RNText>
+          <Pressable
+            onPress={() => router.back()}
+            style={{
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: border,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+            }}
+          >
+            <RNText
+              style={{ color: textPrimary, fontSize: 15, fontWeight: "600" }}
+            >
+              Back to search
+            </RNText>
+          </Pressable>
         </View>
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 24 }}
+          contentContainerStyle={{
+            padding: 16,
+            paddingBottom: Math.max(insets.bottom, 16) + 8,
+          }}
           keyboardShouldPersistTaps="handled"
         >
-          {products.map((item) => (
-            <Pressable
-              key={item.code}
-              onPress={() => onSelectProduct(item)}
-              disabled={selecting}
-              style={{
-                backgroundColor: cardBg,
-                borderRadius: 16,
-                padding: 18,
-                marginBottom: 12,
-                borderWidth: 1,
-                borderColor,
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
-              <View className="flex-1">
-                <Text
-                  className="text-base font-semibold"
-                  style={{ color: isDark ? "#f4f4f5" : "#18181b" }}
+          <RNText
+            style={{
+              color: textMuted,
+              fontSize: 13,
+              marginBottom: 8,
+              fontWeight: "600",
+            }}
+          >
+            {products.length} result{products.length === 1 ? "" : "s"}
+          </RNText>
+          <View
+            style={{
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: border,
+              backgroundColor: cardBg,
+              overflow: "hidden",
+            }}
+          >
+            {products.map((item, index) => {
+              const brand = getDisplayBrand(item);
+              const kcal = kcalFor(item);
+              return (
+                <Pressable
+                  key={item.code}
+                  onPress={() => void onSelectProduct(item)}
+                  disabled={selecting}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open ${getDisplayProductName(item)}`}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 12,
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                    borderTopWidth: index === 0 ? 0 : 1,
+                    borderTopColor: isDark ? "#1e2a22" : "#eef5f0",
+                    opacity: selecting ? 0.6 : 1,
+                  }}
                 >
-                  {getDisplayProductName(item)}
-                </Text>
-                {item.brands ? (
-                  <Text className="text-sm mt-1" style={{ color: mutedColor }}>
-                    {item.brands}
-                  </Text>
-                ) : null}
-              </View>
-              <ChevronRight size={20} color={mutedColor} />
-            </Pressable>
-          ))}
+                  <View style={{ flex: 1 }}>
+                    <RNText
+                      style={{
+                        color: textPrimary,
+                        fontSize: 15,
+                        fontWeight: "600",
+                      }}
+                      numberOfLines={1}
+                    >
+                      {getDisplayProductName(item)}
+                    </RNText>
+                    {brand ? (
+                      <RNText
+                        style={{ color: textMuted, fontSize: 12, marginTop: 2 }}
+                        numberOfLines={1}
+                      >
+                        {brand}
+                      </RNText>
+                    ) : null}
+                  </View>
+                  {kcal != null ? (
+                    <View
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 4,
+                        borderRadius: 10,
+                        backgroundColor: isDark
+                          ? "rgba(255,255,255,0.05)"
+                          : "rgba(0,0,0,0.04)",
+                      }}
+                    >
+                      <RNText
+                        style={{
+                          color: textMuted,
+                          fontSize: 12,
+                          fontWeight: "600",
+                        }}
+                      >
+                        {kcal} kcal
+                      </RNText>
+                    </View>
+                  ) : null}
+                  <ChevronRight size={16} color={textMuted} />
+                </Pressable>
+              );
+            })}
+          </View>
         </ScrollView>
       )}
 
-      {selecting && (
+      {selecting ? (
         <View
           style={{
             position: "absolute",
@@ -188,15 +294,17 @@ export default function SearchResultsScreen() {
             left: 0,
             right: 0,
             bottom: 0,
-            backgroundColor: "rgba(0,0,0,0.3)",
+            backgroundColor: "rgba(0,0,0,0.35)",
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <ActivityIndicator size="large" color="#22c55e" />
-          <Text className="mt-2 text-sm text-white">Opening product…</Text>
+          <ActivityIndicator size="large" color={THEME.primaryBright} />
+          <RNText style={{ color: "#fff", fontSize: 14, marginTop: 10 }}>
+            Opening product…
+          </RNText>
         </View>
-      )}
+      ) : null}
     </View>
   );
 }

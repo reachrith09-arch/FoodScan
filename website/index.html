@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FoodScan — Ingredient intelligence for real meals</title>
+    <meta
+      name="description"
+      content="FoodScan for iOS: barcode and label capture, meal understanding, structured scores, and a context-aware assistant—without treating nutrition as a slogan."
+    />
+    <link rel="icon" href="images/icon.png" type="image/png" sizes="any" />
+    <link rel="stylesheet" href="./styles.css" />
+    <meta name="theme-color" content="#14532d" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="index.html" id="top">
+          <img
+            src="images/icon.png"
+            alt=""
+            width="40"
+            height="40"
+            class="brand-img"
+            decoding="async"
+          />
+          <span>FoodScan</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="index.html" class="nav-active" aria-current="page">Home</a>
+          <a href="scanning.html">Scanning</a>
+          <a href="scores-insights.html">Scores</a>
+          <a href="assistant.html">Assistant</a>
+          <a href="privacy-security.html">Privacy</a>
+          <a href="faq.html">FAQ</a>
+          <a class="btn btn-primary" href="download.html">App Store</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="wrap">
+          <img
+            class="hero-logo"
+            src="images/icon.png"
+            alt="FoodScan app icon"
+            width="134"
+            height="116"
+            decoding="async"
+          />
+          <span class="hero-badge">iOS · Camera-first</span>
+          <h1>Ingredient intelligence for packaged food and plates—not a calorie sticker</h1>
+          <p class="hero-lead">
+            FoodScan connects what you scan to structured ingredients, nutrition tables, health and
+            exposure angles, and swap ideas. The assistant answers in the context of
+            <em>your</em> last result—not generic wellness copy.
+          </p>
+          <div class="hero-cta">
+            <a class="btn btn-primary" href="download.html">Get it on the App Store</a>
+            <a class="btn btn-outline" href="scanning.html">How scanning works</a>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap">
+          <h2>Go deeper than the landing-page pitch</h2>
+          <p class="section-lead">
+            These pages explain what the app actually does, where data comes from, and what stays on
+            your device versus the server—so you can decide if FoodScan fits your expectations.
+          </p>
+          <div class="doc-grid">
+            <a class="doc-card" href="scanning.html">
+              <h2>Scanning pipeline</h2>
+              <p>
+                Barcodes and Open Food Facts, label capture with confirmation, meal photos routed
+                through Supabase Edge Functions, and what happens when a product is unknown offline.
+              </p>
+              <div class="read-more">Read scanning →</div>
+            </a>
+            <a class="doc-card" href="scores-insights.html">
+              <h2>Scores &amp; insights</h2>
+              <p>
+                How meal and product scores relate to ingredients, why “exposure” is framed as
+                exploration—not diagnosis—and how swaps are suggested without pretending to be
+                medical advice.
+              </p>
+              <div class="read-more">Read scores &amp; insights →</div>
+            </a>
+            <a class="doc-card" href="assistant.html">
+              <h2>Food assistant</h2>
+              <p>
+                The assistant uses your scan context. Understand its strengths, limits, and when a
+                network round-trip is required.
+              </p>
+              <div class="read-more">Read about the assistant →</div>
+            </a>
+            <a class="doc-card" href="privacy-security.html">
+              <h2>Privacy &amp; data flows</h2>
+              <p>
+                Camera and library access, what leaves the phone, why vision can run server-side, and
+                how to reason about third-party services you configure.
+              </p>
+              <div class="read-more">Read privacy →</div>
+            </a>
+            <a class="doc-card" href="faq.html">
+              <h2>FAQ</h2>
+              <p>
+                Offline behavior, barcode accuracy, subscriptions, allergens, and how to interpret
+                uncertain recognition.
+              </p>
+              <div class="read-more">Open FAQ →</div>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section class="trust">
+        <div class="wrap">
+          <p>
+            <strong>Not a substitute for professional advice:</strong> FoodScan surfaces information
+            and patterns to support decisions you make with your clinician or dietitian—not to
+            replace them.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <a class="brand" href="index.html">
+          <img src="images/icon.png" alt="" width="28" height="28" class="brand-img" decoding="async" />
+          <span>FoodScan</span>
+        </a>
+        <nav class="footer-nav" aria-label="Footer">
+          <a href="scanning.html">Scanning</a>
+          <a href="scores-insights.html">Scores</a>
+          <a href="assistant.html">Assistant</a>
+          <a href="privacy-security.html">Privacy</a>
+          <a href="faq.html">FAQ</a>
+          <a href="download.html">App Store</a>
+        </nav>
+        <p class="footer-meta">
+          © <span id="y"></span> FoodScan ·
+          <a href="https://github.com/reachrith09-arch/FoodScan" rel="noopener noreferrer">GitHub</a>
+        </p>
+      </div>
+    </footer>
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+    </script>
+  </body>
+</html>

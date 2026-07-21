@@ -10,12 +10,19 @@
     "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "com.foodscan.app",
+      "appleTeamId": "25G8H8C6V8",
       "usesAppleSignIn": false,
       "supportsTablet": true,
+      "entitlements": {
+        "com.apple.developer.healthkit": true,
+        "com.apple.security.application-groups": ["group.com.foodscan.app"]
+      },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "This app uses the camera to scan barcodes and take photos of food.",
-        "NSPhotoLibraryUsageDescription": "This app uses your photo library to select images of food for analysis."
+        "NSPhotoLibraryUsageDescription": "This app uses your photo library to select images of food for analysis.",
+        "NSHealthShareUsageDescription": "FoodScan reads steps from Apple Health so Apple Watch and Fitbit data linked there can personalize your Insights.",
+        "NSHealthUpdateUsageDescription": "FoodScan saves scanned meal nutrition to Apple Health so it appears alongside Apple Watch and other apps."
       }
     },
     "android": {
@@ -30,8 +37,9 @@
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
-        "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.WRITE_NUTRITION",
+        "android.permission.health.READ_NUTRITION"
       ],
       "package": "com.foodscan.app"
     },
@@ -66,7 +74,17 @@
             "backgroundColor": "#000000"
           }
         }
-      ]
+      ],
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "FoodScan reads steps from Apple Health so Apple Watch and Fitbit data linked there can personalize your Insights.",
+          "NSHealthUpdateUsageDescription": "FoodScan saves scanned meal nutrition to Apple Health so it appears alongside Apple Watch and other apps.",
+          "background": true
+        }
+      ],
+      "expo-health-connect",
+      "@bacons/apple-targets"
     ],
     "experiments": {
       "typedRoutes": true,

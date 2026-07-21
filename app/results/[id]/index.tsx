@@ -2,17 +2,23 @@ import { useFocusEffect } from "@react-navigation/native";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
+  AlertTriangle,
   ArrowLeft,
   BarChart3,
+  CheckCircle2,
+  ChevronRight,
   Crown,
   Flame,
   HeartPulse,
+  Info,
   List,
   MessageCircle,
+  MoreHorizontal,
   RefreshCw,
   Share2,
   Star,
   TrendingUp,
+  UserRound,
   UtensilsCrossed,
 } from "lucide-react-native";
 import * as React from "react";
@@ -20,6 +26,7 @@ import {
   ActivityIndicator,
   Modal,
   Pressable,
+  Text as RNText,
   ScrollView,
   Share,
   TouchableOpacity,
@@ -31,10 +38,10 @@ import { FoodAssistantChat } from "@/components/food-assistant-chat";
 import { ScoreGauge } from "@/components/graphics/score-gauge";
 import { SubscoreBars } from "@/components/graphics/subscore-bars";
 import { Button } from "@/components/ui/button.native";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { getContextNote, getScanContext } from "@/lib/context-aware";
+import { getPersonalizedVerdict } from "@/lib/personalized-verdict";
 import { getDisplayProductName } from "@/lib/product-display";
 import { useSubscription } from "@/lib/revenuecat";
 import {
@@ -42,11 +49,13 @@ import {
   getScanResultTitle,
   isScannedMeal,
 } from "@/lib/scan-display";
+import { scoreBandLabel, scorePalette } from "@/lib/score-style";
 import { analyzeProduct } from "@/lib/scoring";
 import {
   addFavorite,
   getFavoriteNote,
   getHealthProfile,
+  hasMinimumProfile,
   isFavorite,
   removeFavorite,
   setFavoriteNote,
@@ -58,20 +67,128 @@ import type { HealthProfile, MealType, ScanResult } from "@/types/food";
 
 const PRO_SECTIONS = new Set(["swaps", "health"]);
 
-const SECTION_BUTTONS = [
-  { key: "drivers", label: "Top drivers", route: "drivers", Icon: TrendingUp },
-  { key: "diet", label: "Diet", route: "diet", Icon: UtensilsCrossed },
-  { key: "swaps", label: "Swaps", route: "swaps", Icon: RefreshCw },
-  { key: "nutrition", label: "Nutrition", route: "nutrition", Icon: Flame },
-  { key: "health", label: "Health", route: "health", Icon: HeartPulse },
+type SectionItem = {
+  key: string;
+  label: string;
+  description: string;
+  route: string;
+  Icon: typeof TrendingUp;
+};
+
+const SECTION_ITEMS: SectionItem[] = [
+  {
+    key: "drivers",
+    label: "Top drivers",
+    description: "What raised or lowered the score",
+    route: "drivers",
+    Icon: TrendingUp,
+  },
+  {
+    key: "health",
+    label: "Health notes",
+    description: "Risks tied to your profile",
+    route: "health",
+    Icon: HeartPulse,
+  },
+  {
+    key: "diet",
+    label: "Diet fit",
+    description: "How it matches your preferences",
+    route: "diet",
+    Icon: UtensilsCrossed,
+  },
+  {
+    key: "nutrition",
+    label: "Nutrition",
+    description: "Calories, sugar, sodium, and more",
+    route: "nutrition",
+    Icon: Flame,
+  },
   {
     key: "ingredients",
     label: "Ingredients",
+    description: "Plain-language ingredient list",
     route: "ingredients",
     Icon: List,
   },
-  { key: "exposure", label: "Exposure", route: "exposure", Icon: BarChart3 },
-] as const;
+  {
+    key: "exposure",
+    label: "Exposure",
+    description: "Additives and long-term patterns",
+    route: "exposure",
+    Icon: BarChart3,
+  },
+  {
+    key: "swaps",
+    label: "Healthier swaps",
+    description: "Similar options with better scores",
+    route: "swaps",
+    Icon: RefreshCw,
+  },
+];
+
+/** Compact macro summary — home-style tiles. */
+function MacroStrip({
+  nutriments,
+  isDark,
+}: {
+  nutriments: NonNullable<ScanResult["product"]["nutriments"]>;
+  isDark: boolean;
+}) {
+  const kcal = nutriments["energy-kcal_100g"] ?? nutriments.energy;
+  const items: Array<{ label: string; value: string }> = [];
+  if (kcal != null) items.push({ label: "kcal", value: `${Math.round(kcal)}` });
+  const protein = nutriments.proteins_100g ?? nutriments.proteins;
+  if (protein != null)
+    items.push({ label: "protein", value: `${Math.round(protein)}g` });
+  const carbs = nutriments.carbohydrates_100g ?? nutriments.carbohydrates;
+  if (carbs != null)
+    items.push({ label: "carbs", value: `${Math.round(carbs)}g` });
+  const fat = nutriments.fat_100g ?? nutriments.fat;
+  if (fat != null) items.push({ label: "fat", value: `${Math.round(fat)}g` });
+  if (items.length === 0) return null;
+
+  const border = isDark ? "#243328" : THEME.borderLight;
+  const cardBg = isDark ? "#121a14" : THEME.white;
+  const textPrimary = isDark ? "#f4f4f5" : THEME.darkGrey;
+  const textMuted = isDark ? "#a1a1aa" : THEME.mutedGrey;
+
+  return (
+    <View style={{ flexDirection: "row", gap: 8 }}>
+      {items.map((item) => (
+        <View
+          key={item.label}
+          style={{
+            flex: 1,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: border,
+            backgroundColor: cardBg,
+            paddingVertical: 12,
+            paddingHorizontal: 6,
+            alignItems: "center",
+            minHeight: 64,
+            justifyContent: "center",
+          }}
+        >
+          <RNText
+            style={{
+              fontSize: 16,
+              fontWeight: "800",
+              color: textPrimary,
+              letterSpacing: -0.3,
+            }}
+          >
+            {item.value}
+          </RNText>
+          <RNText style={{ color: textMuted, fontSize: 11, marginTop: 3 }}>
+            {item.label}
+          </RNText>
+        </View>
+      ))}
+    </View>
+  );
+}
 
 export default function ResultIndexScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -101,6 +218,7 @@ export default function ResultIndexScreen() {
   );
   const [profile, setProfile] = React.useState<HealthProfile | null>(null);
   const [chatOpen, setChatOpen] = React.useState(false);
+  const [moreOpen, setMoreOpen] = React.useState(false);
   const [contextNote, setContextNote] = React.useState<string | null>(null);
   const [imageExpanded, setImageExpanded] = React.useState(false);
 
@@ -109,6 +227,8 @@ export default function ResultIndexScreen() {
   }, [result]);
 
   React.useEffect(() => {
+    // Reset contextual UI whenever a different result route is opened.
+    void id;
     setChatOpen(false);
   }, [id]);
 
@@ -119,7 +239,7 @@ export default function ResultIndexScreen() {
       const p = await getHealthProfile();
       if (!mounted) return;
       setProfile(p);
-      setProfileExists(!!p);
+      setProfileExists(hasMinimumProfile(p));
       const nextAnalysis = analyzeProduct(p, result.product);
       const same =
         JSON.stringify(result.analysis ?? null) ===
@@ -151,12 +271,16 @@ export default function ResultIndexScreen() {
     getFavoriteNote(display.id).then(setFavoriteNoteState);
   }, [display?.id, fav]);
 
+  const displayId = display?.id;
+  const displayMealType = display?.mealType;
+  const displayTimestamp = display?.timestamp;
+
   React.useEffect(() => {
-    if (!display) return;
+    if (!displayId || displayTimestamp == null) return;
     let mounted = true;
     (async () => {
       const [ctx, p] = await Promise.all([
-        getScanContext(display.mealType, display.timestamp),
+        getScanContext(displayMealType, displayTimestamp),
         getHealthProfile(),
       ]);
       if (!mounted) return;
@@ -165,7 +289,7 @@ export default function ResultIndexScreen() {
     return () => {
       mounted = false;
     };
-  }, [display?.id, display?.mealType]);
+  }, [displayId, displayMealType, displayTimestamp]);
 
   const toggleFavorite = async () => {
     if (!display) return;
@@ -268,6 +392,13 @@ export default function ResultIndexScreen() {
           >
             <ArrowLeft size={20} color={iconColor} />
           </Button>
+          <Text
+            className="flex-1 text-center font-semibold text-base"
+            style={textWhite}
+            numberOfLines={1}
+          >
+            Result
+          </Text>
           <View className="flex-row items-center gap-1">
             <Button
               variant="ghost"
@@ -280,42 +411,10 @@ export default function ResultIndexScreen() {
             <Button
               variant="ghost"
               size="icon"
-              onPress={() =>
-                router.push({
-                  pathname: "/reaction",
-                  params: { scanId: display.id },
-                })
-              }
-              accessibilityLabel="Log a body reaction"
+              onPress={() => setMoreOpen(true)}
+              accessibilityLabel="More actions"
             >
-              <HeartPulse size={20} color={iconColor} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onPress={() => {
-                Share.share({
-                  message: shareMessage(),
-                  title: "FoodScan result",
-                });
-              }}
-              accessibilityLabel="Share result"
-            >
-              <Share2 size={20} color={iconColor} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onPress={toggleFavorite}
-              accessibilityLabel={
-                fav ? "Remove from favorites" : "Save to favorites"
-              }
-            >
-              <Star
-                size={20}
-                color={fav ? "#16a34a" : iconColor}
-                fill={fav ? "#16a34a" : "transparent"}
-              />
+              <MoreHorizontal size={20} color={iconColor} />
             </Button>
           </View>
         </View>
@@ -329,7 +428,7 @@ export default function ResultIndexScreen() {
           paddingTop: headerHeight + 4,
         }}
       >
-        {/* Hero: scanned meal (photo or icon) vs packaged product thumbnail */}
+        {/* Hero: small expandable thumbnail + title */}
         <View
           style={{
             flexDirection: "row",
@@ -343,6 +442,8 @@ export default function ResultIndexScreen() {
               <TouchableOpacity
                 activeOpacity={0.8}
                 onPress={() => expandImageUri && setImageExpanded(true)}
+                accessibilityRole="button"
+                accessibilityLabel="View full photo"
                 style={{
                   width: 64,
                   height: 64,
@@ -383,6 +484,8 @@ export default function ResultIndexScreen() {
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => setImageExpanded(true)}
+              accessibilityRole="button"
+              accessibilityLabel="View full photo"
               style={{
                 width: 64,
                 height: 64,
@@ -405,7 +508,7 @@ export default function ResultIndexScreen() {
           <View style={{ flex: 1 }}>
             <Text
               className="font-bold text-foreground"
-              style={[textWhite, { fontSize: 26, lineHeight: 32 }]}
+              style={[textWhite, { fontSize: 22, lineHeight: 27 }]}
             >
               {heroTitle}
             </Text>
@@ -417,12 +520,18 @@ export default function ResultIndexScreen() {
             </Text>
           </View>
         </View>
-        <View className="mt-2 flex-row flex-wrap gap-2">
-          <Text
-            className="self-center text-muted-foreground text-xs"
-            style={textMuted}
-          >
-            Log as:{" "}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{
+            alignItems: "center",
+            gap: 7,
+            paddingTop: 4,
+            paddingRight: 12,
+          }}
+        >
+          <Text className="text-muted-foreground text-xs" style={textMuted}>
+            Log as
           </Text>
           {(
             ["breakfast", "lunch", "dinner", "snack", "other"] as MealType[]
@@ -455,7 +564,7 @@ export default function ResultIndexScreen() {
                 style={{
                   color:
                     display.mealType === meal
-                      ? "#16a34a"
+                      ? "#22c55e"
                       : isDark
                         ? "#a1a1aa"
                         : "#64748b",
@@ -465,7 +574,7 @@ export default function ResultIndexScreen() {
               </Text>
             </Pressable>
           ))}
-        </View>
+        </ScrollView>
 
         {fav && display && (
           <View className="mt-3">
@@ -493,175 +602,519 @@ export default function ResultIndexScreen() {
         )}
 
         {profileExists === false && (
-          <Card className="mt-4 border-warning bg-warning/10">
-            <CardHeader>
-              <CardTitle style={textWhite}>Generic analysis</CardTitle>
-              <Text className="text-muted-foreground text-sm" style={textMuted}>
-                Create a Health Profile to unlock personalized allergy,
-                condition, and goal-based feedback.
-              </Text>
-            </CardHeader>
-            <CardContent className="gap-2">
-              <Button
-                onPress={() => router.push("/(tabs)/profile")}
-                style={
-                  isDark
-                    ? { borderWidth: 1, borderColor: "#525252" }
-                    : undefined
-                }
+          <Pressable
+            onPress={() => router.push("/(tabs)/profile")}
+            accessibilityRole="button"
+            accessibilityLabel="Create a health profile for personalized analysis"
+            style={{
+              marginTop: 12,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 14,
+              borderRadius: 20,
+              borderWidth: 1,
+              borderColor: isDark ? "#243328" : THEME.borderLight,
+              backgroundColor: isDark ? "#121a14" : THEME.white,
+              paddingHorizontal: 14,
+              paddingVertical: 14,
+            }}
+          >
+            <View
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 14,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: isDark
+                  ? "rgba(34,197,94,0.16)"
+                  : "rgba(21,128,61,0.1)",
+              }}
+            >
+              <UserRound
+                size={22}
+                color={THEME.primaryBright}
+                strokeWidth={2.2}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{
+                  color: isDark ? "#f4f4f5" : THEME.darkGrey,
+                  fontSize: 15,
+                  fontWeight: "700",
+                }}
               >
-                <Text className="text-primary-foreground">
-                  Create Health Profile
-                </Text>
-              </Button>
-            </CardContent>
-          </Card>
+                Make this score personal
+              </Text>
+              <Text
+                style={{
+                  color: isDark ? "#a1a1aa" : THEME.mutedGrey,
+                  fontSize: 12.5,
+                  marginTop: 3,
+                  lineHeight: 17,
+                }}
+              >
+                Add allergies, conditions, or goals
+              </Text>
+            </View>
+            <ChevronRight size={18} color={THEME.primaryBright} />
+          </Pressable>
         )}
 
         {analysis && (
-          <Card
-            className="mt-4"
-            style={{
-              backgroundColor: isDark ? "#0a0a0a" : "#ffffff",
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.06,
-              shadowRadius: 8,
-              elevation: 3,
-              overflow: "hidden",
-            }}
-          >
-            <CardHeader className="pb-2">
-              <CardTitle style={[textWhite, { fontSize: 18 }]}>
-                Health score
-              </CardTitle>
-              {contextNote && (
-                <Text
-                  className="mt-1 text-muted-foreground text-xs"
-                  style={textMuted}
+          <View style={{ marginTop: 14, gap: 12 }}>
+            {(() => {
+              const palette = scorePalette(analysis.overallScore);
+              return (
+                <View
+                  style={{
+                    borderRadius: 24,
+                    overflow: "hidden",
+                    backgroundColor: isDark ? palette.to : palette.to,
+                    padding: 18,
+                    shadowColor: palette.to,
+                    shadowOffset: { width: 0, height: 8 },
+                    shadowOpacity: isDark ? 0.35 : 0.28,
+                    shadowRadius: 16,
+                    elevation: 6,
+                  }}
                 >
-                  {contextNote}
-                </Text>
-              )}
-              <Text
-                className="mt-1.5 text-muted-foreground text-sm leading-5"
-                style={textMuted}
-              >
-                {scannedMeal
-                  ? "Estimated from your ingredient list and portions (not a single packaged product label), plus additives, processing, diet fit, and your profile."
-                  : "Overall and detailed scoring based on nutrition, additives, processing, diet fit, and your profile."}
-              </Text>
-            </CardHeader>
-            <CardContent className="gap-6 pb-6">
-              <View
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: "absolute",
+                      right: -36,
+                      top: -36,
+                      width: 140,
+                      height: 140,
+                      borderRadius: 70,
+                      backgroundColor: "rgba(255,255,255,0.14)",
+                    }}
+                  />
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: "absolute",
+                      left: -24,
+                      bottom: -48,
+                      width: 110,
+                      height: 110,
+                      borderRadius: 55,
+                      backgroundColor: "rgba(0,0,0,0.1)",
+                    }}
+                  />
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 14,
+                    }}
+                  >
+                    <View style={{ flex: 1, gap: 8 }}>
+                      <RNText
+                        style={{
+                          color: "rgba(255,255,255,0.9)",
+                          fontSize: 13,
+                          fontWeight: "600",
+                        }}
+                      >
+                        Health score
+                      </RNText>
+                      <View
+                        style={{
+                          alignSelf: "flex-start",
+                          paddingHorizontal: 10,
+                          paddingVertical: 4,
+                          borderRadius: 999,
+                          backgroundColor: "rgba(255,255,255,0.22)",
+                        }}
+                      >
+                        <RNText
+                          style={{
+                            color: "#ffffff",
+                            fontSize: 11,
+                            fontWeight: "800",
+                            letterSpacing: 1.1,
+                          }}
+                        >
+                          {scoreBandLabel(analysis.overallScore)}
+                        </RNText>
+                      </View>
+                      <RNText
+                        style={{
+                          color: "rgba(255,255,255,0.92)",
+                          fontSize: 13,
+                          lineHeight: 18,
+                        }}
+                      >
+                        {contextNote ?? "A quick summary of this food"}
+                      </RNText>
+                    </View>
+                    <View
+                      style={{
+                        backgroundColor: isDark
+                          ? "rgba(0,0,0,0.28)"
+                          : "rgba(255,255,255,0.94)",
+                        borderRadius: 999,
+                        padding: 8,
+                      }}
+                    >
+                      <ScoreGauge
+                        score={analysis.overallScore}
+                        size={112}
+                        isDark={isDark}
+                        showLabel={false}
+                      />
+                    </View>
+                  </View>
+                </View>
+              );
+            })()}
+
+            {analysis.dataConfidence &&
+            analysis.dataConfidence.level !== "high" ? (
+              <RNText
                 style={{
-                  paddingVertical: 20,
-                  paddingHorizontal: 16,
-                  borderRadius: 12,
-                  backgroundColor:
-                    analysis.overallScore >= 75
-                      ? isDark
-                        ? "rgba(34,197,94,0.06)"
-                        : "rgba(22,128,61,0.05)"
-                      : "transparent",
+                  color: isDark ? "#a1a1aa" : THEME.mutedGrey,
+                  fontSize: 12,
+                  lineHeight: 16,
                 }}
               >
-                <View style={{ alignItems: "center", marginBottom: 20 }}>
-                  <ScoreGauge
-                    score={analysis.overallScore}
-                    label={analysis.overallLabel.toUpperCase()}
-                    size={140}
-                    isDark={isDark}
-                  />
-                </View>
-                <View style={{ width: "100%", paddingHorizontal: 4 }}>
-                  <SubscoreBars
-                    subscores={analysis.subscores}
-                    isDark={isDark}
-                  />
-                </View>
-              </View>
-              <Pressable
-                onPress={() => router.push("/(tabs)/settings")}
-                style={({ pressed }) => ({
-                  marginTop: 4,
-                  paddingVertical: 12,
-                  paddingHorizontal: 14,
-                  borderRadius: 12,
-                  borderWidth: 1,
-                  borderColor: isDark ? "#404040" : "#e4e4e7",
-                  backgroundColor: isDark ? "#18181b" : "#fafafa",
-                  opacity: pressed ? 0.85 : 1,
-                })}
-              >
-                <Text
-                  className="text-muted-foreground text-sm leading-5"
-                  style={textMuted}
+                {analysis.dataConfidence.level === "low"
+                  ? "Limited nutrition data — score capped until more fields are known."
+                  : `Partial data (missing ${analysis.dataConfidence.missing.join(", ") || "some fields"}). Score may change if the product is updated.`}
+              </RNText>
+            ) : null}
+
+            {(() => {
+              const verdict = getPersonalizedVerdict(profile, analysis);
+              if (!verdict) return null;
+              const tone =
+                verdict.severity === "critical"
+                  ? {
+                      border: "#fecaca",
+                      bg: isDark ? "#2a1212" : "#fef2f2",
+                      icon: "#ef4444",
+                      Icon: AlertTriangle,
+                    }
+                  : verdict.severity === "warning"
+                    ? {
+                        border: "#fde68a",
+                        bg: isDark ? "#2a2412" : "#fffbeb",
+                        icon: "#d97706",
+                        Icon: AlertTriangle,
+                      }
+                    : verdict.severity === "good"
+                      ? {
+                          border: isDark ? "#243328" : THEME.borderLight,
+                          bg: isDark ? "#121a14" : "#f0fdf4",
+                          icon: THEME.primaryBright,
+                          Icon: CheckCircle2,
+                        }
+                      : {
+                          border: isDark ? "#243328" : THEME.borderLight,
+                          bg: isDark ? "#121a14" : THEME.white,
+                          icon: THEME.primaryBright,
+                          Icon: Info,
+                        };
+              const ToneIcon = tone.Icon;
+              return (
+                <Pressable
+                  onPress={() =>
+                    router.push(
+                      isPro ? `/results/${id}/health` : "/(tabs)/profile",
+                    )
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`${verdict.title}. ${verdict.detail}`}
+                  style={{
+                    borderRadius: 20,
+                    borderWidth: 1,
+                    borderColor: tone.border,
+                    backgroundColor: tone.bg,
+                    padding: 14,
+                    gap: 10,
+                  }}
                 >
-                  How we calculate scores and links to official sources are in{" "}
-                  <Text style={{ color: THEME.primary, fontWeight: "600" }}>
-                    Settings → Health information sources
-                  </Text>
-                  (expand “Show score calculation & sources”).
-                </Text>
-              </Pressable>
-              <View className="mt-2">
-                <Text
-                  className="mb-3 font-medium text-foreground text-sm"
-                  style={textWhite}
-                >
-                  View details
-                </Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ paddingRight: 16 }}
-                >
-                  {SECTION_BUTTONS.map(({ key, label, route, Icon }) => {
-                    const isLocked = PRO_SECTIONS.has(route) && !isPro;
-                    return (
-                      <Pressable
-                        key={key}
-                        onPress={() => router.push(`/results/${id}/${route}`)}
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 10,
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 12,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor: isDark
+                          ? "rgba(255,255,255,0.06)"
+                          : "rgba(0,0,0,0.04)",
+                      }}
+                    >
+                      <ToneIcon size={18} color={tone.icon} strokeWidth={2.2} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <RNText
                         style={{
-                          flexDirection: "row",
+                          color: isDark ? "#f4f4f5" : THEME.darkGrey,
+                          fontSize: 12,
+                          fontWeight: "700",
+                          textTransform: "uppercase",
+                          letterSpacing: 0.5,
+                        }}
+                      >
+                        For you
+                      </RNText>
+                      <RNText
+                        style={{
+                          color: isDark ? "#f4f4f5" : THEME.darkGrey,
+                          fontSize: 15,
+                          fontWeight: "700",
+                          marginTop: 2,
+                        }}
+                      >
+                        {verdict.title}
+                      </RNText>
+                    </View>
+                    <ChevronRight size={18} color={tone.icon} />
+                  </View>
+                  <RNText
+                    style={{
+                      color: isDark ? "#a1a1aa" : THEME.mutedGrey,
+                      fontSize: 13,
+                      lineHeight: 18,
+                    }}
+                  >
+                    {verdict.detail}
+                  </RNText>
+                  {verdict.topRisks.length > 1 ? (
+                    <RNText
+                      style={{
+                        color: isDark ? "#a1a1aa" : THEME.mutedGrey,
+                        fontSize: 12,
+                        lineHeight: 16,
+                      }}
+                    >
+                      Also: {verdict.topRisks[1].message}
+                    </RNText>
+                  ) : null}
+                  <RNText
+                    style={{
+                      color: THEME.primaryBright,
+                      fontSize: 12,
+                      fontWeight: "700",
+                    }}
+                  >
+                    {isPro
+                      ? "See all health notes →"
+                      : "Edit profile · unlock notes →"}
+                  </RNText>
+                </Pressable>
+              );
+            })()}
+
+            {display.product.nutriments ? (
+              <MacroStrip
+                nutriments={display.product.nutriments}
+                isDark={isDark}
+              />
+            ) : null}
+
+            <View
+              style={{
+                borderRadius: 20,
+                borderWidth: 1,
+                borderColor: isDark ? "#243328" : THEME.borderLight,
+                backgroundColor: isDark ? "#121a14" : THEME.white,
+                padding: 12,
+              }}
+            >
+              <SubscoreBars subscores={analysis.subscores} isDark={isDark} />
+            </View>
+
+            <Pressable
+              onPress={() => router.push("/(tabs)/settings")}
+              style={{ paddingVertical: 2 }}
+            >
+              <RNText
+                style={{
+                  color: THEME.primaryBright,
+                  fontSize: 13,
+                  fontWeight: "600",
+                }}
+              >
+                How scores are calculated
+              </RNText>
+            </Pressable>
+
+            <RNText
+              style={{
+                color: isDark ? "#f4f4f5" : THEME.darkGrey,
+                fontSize: 17,
+                fontWeight: "700",
+                marginTop: 4,
+              }}
+            >
+              Explore
+            </RNText>
+
+            <View
+              style={{
+                flexDirection: "row",
+                flexWrap: "wrap",
+                gap: 10,
+              }}
+            >
+              {SECTION_ITEMS.filter((s) => s.route !== "swaps").map(
+                ({ key, label, description, route, Icon }) => {
+                  const isLocked = PRO_SECTIONS.has(route) && !isPro;
+                  return (
+                    <Pressable
+                      key={key}
+                      onPress={() => router.push(`/results/${id}/${route}`)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${label}. ${description}`}
+                      style={{
+                        width: "48%",
+                        flexGrow: 1,
+                        borderRadius: 20,
+                        borderWidth: 1,
+                        borderColor: isDark ? "#243328" : THEME.borderLight,
+                        backgroundColor: isDark ? "#121a14" : THEME.white,
+                        padding: 14,
+                        minHeight: 112,
+                        justifyContent: "space-between",
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: 40,
+                          height: 40,
+                          borderRadius: 13,
                           alignItems: "center",
-                          gap: 8,
-                          marginRight: 10,
-                          paddingVertical: 12,
-                          paddingHorizontal: 16,
-                          borderRadius: 12,
-                          borderWidth: 1.5,
-                          borderColor: isDark ? "#404040" : "#d4d4d8",
-                          backgroundColor: isDark ? "#18181b" : "#f4f4f5",
+                          justifyContent: "center",
+                          backgroundColor: isDark
+                            ? "rgba(34,197,94,0.16)"
+                            : "rgba(21,128,61,0.1)",
                         }}
                       >
                         {isLocked ? (
                           <Crown
                             size={18}
-                            color={THEME.primary}
-                            strokeWidth={2}
+                            color={THEME.primaryBright}
+                            strokeWidth={2.2}
                           />
                         ) : (
                           <Icon
-                            size={18}
-                            color={isDark ? "#a1a1aa" : "#15803d"}
-                            strokeWidth={2}
+                            size={20}
+                            color={THEME.primaryBright}
+                            strokeWidth={2.2}
                           />
                         )}
-                        <Text
-                          className="font-medium text-sm"
-                          style={{ color: isDark ? "#f4f4f5" : "#18181b" }}
+                      </View>
+                      <View>
+                        <RNText
+                          style={{
+                            color: isDark ? "#f4f4f5" : THEME.darkGrey,
+                            fontSize: 15,
+                            fontWeight: "700",
+                          }}
+                          numberOfLines={1}
                         >
                           {label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-            </CardContent>
-          </Card>
+                          {isLocked ? " · Pro" : ""}
+                        </RNText>
+                        <RNText
+                          style={{
+                            color: isDark ? "#8e939b" : THEME.mutedGrey,
+                            fontSize: 11.5,
+                            marginTop: 2,
+                          }}
+                          numberOfLines={2}
+                        >
+                          {description}
+                        </RNText>
+                      </View>
+                    </Pressable>
+                  );
+                },
+              )}
+            </View>
+
+            {(() => {
+              const swaps = SECTION_ITEMS.find((s) => s.route === "swaps");
+              if (!swaps) return null;
+              const isLocked = PRO_SECTIONS.has("swaps") && !isPro;
+              const Icon = swaps.Icon;
+              return (
+                <Pressable
+                  onPress={() => router.push(`/results/${id}/swaps`)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${swaps.label}. ${swaps.description}`}
+                  style={{
+                    marginTop: 2,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 12,
+                    borderRadius: 20,
+                    backgroundColor: THEME.primary,
+                    paddingVertical: 16,
+                    paddingHorizontal: 16,
+                    shadowColor: THEME.primary,
+                    shadowOffset: { width: 0, height: 6 },
+                    shadowOpacity: 0.28,
+                    shadowRadius: 12,
+                    elevation: 5,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: 14,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: "rgba(255,255,255,0.18)",
+                    }}
+                  >
+                    {isLocked ? (
+                      <Crown size={20} color={THEME.white} strokeWidth={2.2} />
+                    ) : (
+                      <Icon size={20} color={THEME.white} strokeWidth={2.2} />
+                    )}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <RNText
+                      style={{
+                        color: THEME.white,
+                        fontSize: 16,
+                        fontWeight: "800",
+                      }}
+                    >
+                      {swaps.label}
+                      {isLocked ? " · Pro" : ""}
+                    </RNText>
+                    <RNText
+                      style={{
+                        color: "rgba(255,255,255,0.85)",
+                        fontSize: 12.5,
+                        marginTop: 2,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {swaps.description}
+                    </RNText>
+                  </View>
+                  <ChevronRight size={18} color="rgba(255,255,255,0.85)" />
+                </Pressable>
+              );
+            })()}
+          </View>
         )}
       </ScrollView>
 
@@ -672,6 +1125,122 @@ export default function ResultIndexScreen() {
         analysis={analysis ?? undefined}
         profile={profile}
       />
+
+      <Modal
+        visible={moreOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMoreOpen(false)}
+      >
+        <Pressable
+          style={{
+            flex: 1,
+            justifyContent: "flex-end",
+            backgroundColor: "rgba(0,0,0,0.45)",
+          }}
+          onPress={() => setMoreOpen(false)}
+        >
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: isDark ? "#1a1a1a" : "#ffffff",
+              borderTopLeftRadius: 16,
+              borderTopRightRadius: 16,
+              padding: 16,
+              paddingBottom: insets.bottom + 16,
+            }}
+          >
+            <Text className="mb-2 font-semibold text-base" style={textWhite}>
+              More
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Log a body reaction"
+              onPress={() => {
+                setMoreOpen(false);
+                router.push({
+                  pathname: "/reaction",
+                  params: { scanId: display.id },
+                });
+              }}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                paddingVertical: 14,
+                minHeight: 48,
+              }}
+            >
+              <HeartPulse size={20} color={THEME.primary} />
+              <Text style={[textWhite, { fontSize: 16 }]}>
+                Log a body reaction
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Share result"
+              onPress={() => {
+                setMoreOpen(false);
+                Share.share({
+                  message: shareMessage(),
+                  title: "FoodScan result",
+                });
+              }}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                paddingVertical: 14,
+                minHeight: 48,
+              }}
+            >
+              <Share2 size={20} color={THEME.primary} />
+              <Text style={[textWhite, { fontSize: 16 }]}>Share result</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                fav ? "Remove from favorites" : "Save to favorites"
+              }
+              onPress={() => {
+                void toggleFavorite();
+                setMoreOpen(false);
+              }}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                paddingVertical: 14,
+                minHeight: 48,
+              }}
+            >
+              <Star
+                size={20}
+                color={fav ? "#16a34a" : THEME.primary}
+                fill={fav ? "#16a34a" : "transparent"}
+              />
+              <Text style={[textWhite, { fontSize: 16 }]}>
+                {fav ? "Remove from favorites" : "Save to favorites"}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close menu"
+              onPress={() => setMoreOpen(false)}
+              style={{
+                marginTop: 8,
+                alignItems: "center",
+                paddingVertical: 12,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: isDark ? "#333" : "#e5e7eb",
+              }}
+            >
+              <Text style={textMuted}>Cancel</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {/* Full-screen image modal */}
       <Modal
@@ -697,6 +1266,8 @@ export default function ResultIndexScreen() {
           ) : null}
           <TouchableOpacity
             onPress={() => setImageExpanded(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Close image"
             style={{
               position: "absolute",
               top: insets.top + 12,

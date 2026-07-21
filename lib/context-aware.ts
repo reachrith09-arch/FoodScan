@@ -23,7 +23,7 @@ function getTimeOfDay(): ScanContext["timeOfDay"] {
  */
 export async function getScanContext(
   currentMealType?: MealType,
-  currentTimestamp?: number
+  _currentTimestamp?: number,
 ): Promise<ScanContext> {
   const todayKey = getTodayKey();
   const history = await getScanHistory();
@@ -49,15 +49,27 @@ export async function getScanContext(
 
 /**
  * Generate a short context-aware note for the score page.
+ * Uses profile when present so the first scan feels personal.
  */
 export function getContextNote(
   context: ScanContext,
-  profile: HealthProfile | null
+  profile: HealthProfile | null,
 ): string | null {
   const parts: string[] = [];
 
+  const focus =
+    profile?.allergies?.[0] ||
+    profile?.conditions?.[0] ||
+    profile?.goals?.[0] ||
+    profile?.dietaryPreferences?.[0];
+  if (focus?.trim()) {
+    parts.push(`for your ${focus.trim()}`);
+  }
+
   if (context.todayScansCount > 0) {
-    parts.push(`${context.todayScansCount} scan${context.todayScansCount === 1 ? "" : "s"} today`);
+    parts.push(
+      `${context.todayScansCount} scan${context.todayScansCount === 1 ? "" : "s"} today`,
+    );
   }
   if (context.mealType) {
     parts.push(`logged as ${context.mealType}`);
@@ -70,9 +82,9 @@ export function getContextNote(
       evening: "evening",
       night: "night",
     };
-    parts.push(`(${labels[context.timeOfDay]})`);
+    parts.push(labels[context.timeOfDay]);
   }
 
   if (parts.length === 0) return null;
-  return "Context: " + parts.join(" · ");
+  return parts.join(" · ");
 }

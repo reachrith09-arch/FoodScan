@@ -1,18 +1,12 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { List } from "lucide-react-native";
 import * as React from "react";
-import {
-  ActivityIndicator,
-  ScrollView,
-  useColorScheme,
-  View,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Text as RNText, useColorScheme, View } from "react-native";
 import { FoodAssistantChat } from "@/components/food-assistant-chat";
 import { IngredientsDropdown } from "@/components/ingredients-dropdown";
 import { ResultHeader } from "@/components/result-header";
-import { Button } from "@/components/ui/button.native";
-import { Text } from "@/components/ui/text";
+import { ResultIntro, ResultPage } from "@/components/result-screen";
+import { IconBadge, SurfaceCard, useSurface } from "@/components/ui-surface";
 import { confidenceLabel } from "@/lib/confidence-label";
 import {
   getDisplayIngredientsFromProduct,
@@ -21,7 +15,6 @@ import {
 import { lookupProductOnline } from "@/lib/lookup-product-online";
 import { isScannedMeal } from "@/lib/scan-display";
 import { getHealthProfile } from "@/lib/storage";
-import { THEME } from "@/lib/theme";
 import { useScanResult } from "@/lib/use-scan-result";
 import type { ProductResult } from "@/types/food";
 
@@ -29,9 +22,7 @@ export default function IngredientsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const isDark = useColorScheme() === "dark";
-  const insets = useSafeAreaInsets();
-  const textWhite = isDark ? { color: "#ffffff" } : undefined;
-  const textMuted = isDark ? { color: "#a1a1aa" } : undefined;
+  const { textPrimary, textMuted, divider } = useSurface(isDark);
   const { result, loading } = useScanResult(id);
   const [profile, setProfile] =
     React.useState<Awaited<ReturnType<typeof getHealthProfile>>>(null);
@@ -69,27 +60,10 @@ export default function IngredientsScreen() {
   }, [result?.product, enrichedProduct]);
 
   if (loading) {
-    return (
-      <View
-        className="flex-1 items-center justify-center"
-        style={{ backgroundColor: isDark ? "#000" : THEME.bgLight }}
-      >
-        <ActivityIndicator size="large" color={THEME.primary} />
-      </View>
-    );
+    return <ResultPage loading header={null} />;
   }
   if (!result) {
-    return (
-      <View
-        className="flex-1 items-center justify-center p-4"
-        style={{ backgroundColor: isDark ? "#000" : THEME.bgLight }}
-      >
-        <Text className="text-muted-foreground">Result not found.</Text>
-        <Button className="mt-4" onPress={() => router.back()}>
-          <Text>Back</Text>
-        </Button>
-      </View>
-    );
+    return <ResultPage notFound onBack={() => router.back()} header={null} />;
   }
 
   const { raw: ingredientsRaw, display: ingredients } =
@@ -98,58 +72,69 @@ export default function IngredientsScreen() {
   const mealLines = result.mealIngredients ?? [];
 
   return (
-    <View
-      className="flex-1"
-      style={{ backgroundColor: isDark ? "#000" : THEME.bgLight }}
-    >
-      <ResultHeader
-        display={result}
-        title="Ingredients"
-        onChatOpen={() => setChatOpen(true)}
-      />
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{
-          padding: 16,
-          paddingBottom: insets.bottom + 24,
-          paddingTop: 8,
-        }}
-        showsVerticalScrollIndicator={false}
+    <>
+      <ResultPage
+        header={
+          <ResultHeader
+            display={result}
+            title="Ingredients"
+            onChatOpen={() => setChatOpen(true)}
+          />
+        }
       >
+        <ResultIntro
+          title="Ingredients"
+          subtitle="Plain-language list from product data or your meal scan."
+        />
+
         {mealScan && mealLines.length > 0 ? (
-          <View
-            style={{
-              borderRadius: 20,
-              padding: 20,
-              backgroundColor: isDark ? "#0a0a0a" : "#fff",
-              borderWidth: 1,
-              borderColor: isDark ? "#262626" : "#e5e7eb",
-              ...THEME.shadowCard,
-            }}
-          >
-            <View className="mb-1 flex-row items-center gap-2">
-              <List size={20} color={THEME.primary} strokeWidth={2} />
-              <Text className="font-semibold text-base" style={textWhite}>
-                Your ingredients
-              </Text>
+          <SurfaceCard isDark={isDark}>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                marginBottom: 4,
+              }}
+            >
+              <IconBadge icon={List} isDark={isDark} />
+              <View style={{ flex: 1 }}>
+                <RNText
+                  style={{
+                    color: textPrimary,
+                    fontSize: 16,
+                    fontWeight: "700",
+                  }}
+                >
+                  Your ingredients
+                </RNText>
+                <RNText
+                  style={{ color: textMuted, fontSize: 13, marginTop: 2 }}
+                >
+                  Lines from your AI scan and confirm step — not a packaged
+                  product ingredient list.
+                </RNText>
+              </View>
             </View>
-            <Text className="text-muted-foreground text-sm" style={textMuted}>
-              Lines from your AI scan and confirm step — not a packaged product
-              ingredient list.
-            </Text>
-            <View style={{ marginTop: 16 }}>
+            <View style={{ marginTop: 14 }}>
               {mealLines.map((line, idx) => (
                 <View
                   key={`${line.name}-${idx}`}
                   style={{
                     paddingVertical: 14,
                     borderTopWidth: idx > 0 ? 1 : 0,
-                    borderTopColor: isDark ? "#262626" : "#f4f4f5",
+                    borderTopColor: divider,
                   }}
                 >
-                  <Text className="font-medium text-base" style={textWhite}>
+                  <RNText
+                    style={{
+                      color: textPrimary,
+                      fontSize: 15,
+                      fontWeight: "600",
+                    }}
+                  >
                     {line.name}
-                  </Text>
+                  </RNText>
                   <View
                     style={{
                       flexDirection: "row",
@@ -159,47 +144,49 @@ export default function IngredientsScreen() {
                     }}
                   >
                     {line.portion ? (
-                      <Text
-                        className="text-muted-foreground text-sm"
-                        style={textMuted}
-                      >
+                      <RNText style={{ color: textMuted, fontSize: 13 }}>
                         {line.portion}
-                      </Text>
+                      </RNText>
                     ) : null}
                     {line.confidence != null ? (
-                      <Text
-                        className="text-muted-foreground text-sm"
-                        style={textMuted}
-                      >
+                      <RNText style={{ color: textMuted, fontSize: 13 }}>
                         {line.confidence}% · {confidenceLabel(line.confidence)}
-                      </Text>
+                      </RNText>
                     ) : null}
                   </View>
                 </View>
               ))}
             </View>
-          </View>
+          </SurfaceCard>
         ) : ingredients.length > 0 ? (
-          <View
-            style={{
-              borderRadius: 20,
-              padding: 20,
-              backgroundColor: isDark ? "#0a0a0a" : "#fff",
-              borderWidth: 1,
-              borderColor: isDark ? "#262626" : "#e5e7eb",
-              ...THEME.shadowCard,
-            }}
-          >
-            <View className="mb-1 flex-row items-center gap-2">
-              <List size={20} color={THEME.primary} strokeWidth={2} />
-              <Text className="font-semibold text-base" style={textWhite}>
-                Ingredients
-              </Text>
+          <SurfaceCard isDark={isDark}>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                marginBottom: 4,
+              }}
+            >
+              <IconBadge icon={List} isDark={isDark} />
+              <View style={{ flex: 1 }}>
+                <RNText
+                  style={{
+                    color: textPrimary,
+                    fontSize: 16,
+                    fontWeight: "700",
+                  }}
+                >
+                  Ingredients
+                </RNText>
+                <RNText
+                  style={{ color: textMuted, fontSize: 13, marginTop: 2 }}
+                >
+                  From product data; check the package for the official list.
+                </RNText>
+              </View>
             </View>
-            <Text className="text-muted-foreground text-sm" style={textMuted}>
-              From product data; check the package for the official list.
-            </Text>
-            <View style={{ marginTop: 16 }}>
+            <View style={{ marginTop: 14 }}>
               <IngredientsDropdown
                 ingredients={ingredients}
                 ingredientsRaw={ingredientsRaw}
@@ -208,42 +195,46 @@ export default function IngredientsScreen() {
                 profile={profile}
               />
             </View>
-          </View>
+          </SurfaceCard>
         ) : (
-          <View
-            style={{
-              padding: 32,
-              borderRadius: 20,
-              backgroundColor: isDark ? "#18181b" : "#fff",
-              borderWidth: 1,
-              borderColor: isDark ? "#262626" : "#e5e7eb",
-              alignItems: "center",
-            }}
+          <SurfaceCard
+            isDark={isDark}
+            style={{ paddingVertical: 28, alignItems: "center" }}
           >
             <List
-              size={48}
+              size={44}
               color={isDark ? "#525252" : "#94a3b8"}
               strokeWidth={1.5}
             />
             {fetchingEnriched ? (
-              <Text
-                className="mt-4 text-center text-muted-foreground"
-                style={textMuted}
+              <RNText
+                style={{
+                  color: textMuted,
+                  fontSize: 14,
+                  textAlign: "center",
+                  marginTop: 14,
+                }}
               >
                 Looking up ingredients…
-              </Text>
+              </RNText>
             ) : (
-              <Text
-                className="mt-4 text-center text-muted-foreground"
-                style={textMuted}
+              <RNText
+                style={{
+                  color: textMuted,
+                  fontSize: 14,
+                  textAlign: "center",
+                  marginTop: 14,
+                  lineHeight: 20,
+                  paddingHorizontal: 8,
+                }}
               >
                 No ingredients data available. Scan the barcode or add them on
                 the label screen for full details.
-              </Text>
+              </RNText>
             )}
-          </View>
+          </SurfaceCard>
         )}
-      </ScrollView>
+      </ResultPage>
       <FoodAssistantChat
         visible={chatOpen}
         onClose={() => setChatOpen(false)}
@@ -251,6 +242,6 @@ export default function IngredientsScreen() {
         analysis={result.analysis ?? undefined}
         profile={profile}
       />
-    </View>
+    </>
   );
 }

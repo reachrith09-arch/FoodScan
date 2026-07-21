@@ -2,19 +2,12 @@ import { useFocusEffect } from "@react-navigation/native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { AlertTriangle, Info, ShieldAlert } from "lucide-react-native";
 import * as React from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  useColorScheme,
-  View,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, Text as RNText, useColorScheme, View } from "react-native";
 import { FoodAssistantChat } from "@/components/food-assistant-chat";
 import { ProFeaturePaywall } from "@/components/pro-feature-paywall";
 import { ResultHeader } from "@/components/result-header";
-import { Button } from "@/components/ui/button.native";
-import { Text } from "@/components/ui/text";
+import { ResultIntro, ResultPage } from "@/components/result-screen";
+import { SurfaceCard, useSurface } from "@/components/ui-surface";
 import { useSubscription } from "@/lib/revenuecat";
 import { getHealthProfile } from "@/lib/storage";
 import { THEME } from "@/lib/theme";
@@ -38,9 +31,7 @@ export default function HealthScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const isDark = useColorScheme() === "dark";
-  const insets = useSafeAreaInsets();
-  const textWhite = isDark ? { color: "#ffffff" } : undefined;
-  const textMuted = isDark ? { color: "#a1a1aa" } : undefined;
+  const { textPrimary, textMuted, border, inputBg } = useSurface(isDark);
   const {
     isPro,
     showPaywall,
@@ -63,27 +54,10 @@ export default function HealthScreen() {
   }, []);
 
   if (loading) {
-    return (
-      <View
-        className="flex-1 items-center justify-center"
-        style={{ backgroundColor: isDark ? "#000" : THEME.bgLight }}
-      >
-        <ActivityIndicator size="large" color={THEME.primary} />
-      </View>
-    );
+    return <ResultPage loading header={null} />;
   }
   if (!result) {
-    return (
-      <View
-        className="flex-1 items-center justify-center p-4"
-        style={{ backgroundColor: isDark ? "#000" : THEME.bgLight }}
-      >
-        <Text className="text-muted-foreground">Result not found.</Text>
-        <Button className="mt-4" onPress={() => router.back()}>
-          <Text>Back</Text>
-        </Button>
-      </View>
-    );
+    return <ResultPage notFound onBack={() => router.back()} header={null} />;
   }
 
   if (!isPro) {
@@ -105,70 +79,59 @@ export default function HealthScreen() {
   const healthRisks = result.healthRisks ?? result.analysis?.healthRisks ?? [];
 
   return (
-    <View
-      className="flex-1"
-      style={{ backgroundColor: isDark ? "#000" : THEME.bgLight }}
-    >
-      <ResultHeader
-        display={result}
-        title="Health insights"
-        onChatOpen={() => setChatOpen(true)}
-      />
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{
-          padding: 16,
-          paddingBottom: insets.bottom + 24,
-          paddingTop: 8,
-        }}
-        showsVerticalScrollIndicator={false}
+    <>
+      <ResultPage
+        header={
+          <ResultHeader
+            display={result}
+            title="Health insights"
+            onChatOpen={() => setChatOpen(true)}
+          />
+        }
       >
+        <ResultIntro
+          title="Health notes"
+          subtitle="Risks and insights tied to your profile."
+        />
+
         <Pressable
           onPress={() => router.push("/(tabs)/settings")}
-          style={({ pressed }) => ({
-            marginBottom: 16,
+          accessibilityRole="button"
+          accessibilityLabel="Open health information sources in Settings"
+          style={{
+            marginBottom: 2,
             paddingVertical: 12,
             paddingHorizontal: 14,
-            borderRadius: 12,
+            borderRadius: 16,
             borderWidth: 1,
-            borderColor: isDark ? "#404040" : "#e4e4e7",
-            backgroundColor: isDark ? "#18181b" : "#fafafa",
-            opacity: pressed ? 0.85 : 1,
-          })}
+            borderColor: border,
+            backgroundColor: inputBg,
+          }}
         >
-          <Text className="text-sm leading-5" style={textMuted}>
+          <RNText style={{ color: textMuted, fontSize: 14, lineHeight: 20 }}>
             Citations and how we calculate scores are in{" "}
-            <Text style={{ color: THEME.primary, fontWeight: "600" }}>
+            <RNText style={{ color: THEME.primaryBright, fontWeight: "600" }}>
               Settings → Health information sources
-            </Text>
+            </RNText>
             — expand “Show score calculation & sources”.
-          </Text>
+          </RNText>
         </Pressable>
+
         {healthRisks.length > 0 ? (
-          <View
-            style={{
-              borderRadius: 20,
-              padding: 20,
-              backgroundColor: isDark ? "#0a0a0a" : "#fff",
-              borderWidth: 1,
-              borderColor: isDark ? "#262626" : "#e5e7eb",
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.05,
-              shadowRadius: 8,
-              elevation: 3,
-            }}
-          >
-            <Text className="font-semibold text-base" style={textWhite}>
-              Personalized health insights
-            </Text>
-            <Text
-              className="mt-0.5 text-muted-foreground text-sm"
-              style={textMuted}
+          <SurfaceCard isDark={isDark}>
+            <RNText
+              style={{
+                color: textPrimary,
+                fontSize: 16,
+                fontWeight: "700",
+              }}
             >
+              Personalized health insights
+            </RNText>
+            <RNText style={{ color: textMuted, fontSize: 13, marginTop: 4 }}>
               Based on your profile (allergies, conditions, goals)
-            </Text>
-            <View className="mt-4 gap-3">
+            </RNText>
+            <View style={{ marginTop: 14, gap: 10 }}>
               {healthRisks.map((r, i) => {
                 const cfg = severityConfig[r.severity] ?? severityConfig.info;
                 const Icon = cfg.icon;
@@ -179,64 +142,81 @@ export default function HealthScreen() {
                       flexDirection: "row",
                       alignItems: "flex-start",
                       gap: 12,
-                      padding: 16,
+                      padding: 14,
                       borderRadius: 14,
-                      borderWidth: 1.5,
-                      borderColor: cfg.border,
+                      borderWidth: 1,
+                      borderColor: isDark ? border : cfg.border,
                       backgroundColor: isDark
                         ? cfg.bg.replace("0.1", "0.12")
                         : cfg.bg,
                     }}
                   >
                     <Icon size={22} color={cfg.border} strokeWidth={2} />
-                    <View className="flex-1">
-                      <Text className="font-semibold" style={textWhite}>
+                    <View style={{ flex: 1 }}>
+                      <RNText
+                        style={{
+                          color: textPrimary,
+                          fontSize: 15,
+                          fontWeight: "700",
+                        }}
+                      >
                         {r.category}
-                      </Text>
-                      <Text
-                        className="mt-1 text-sm leading-5"
-                        style={textWhite}
+                      </RNText>
+                      <RNText
+                        style={{
+                          color: textPrimary,
+                          fontSize: 14,
+                          marginTop: 4,
+                          lineHeight: 20,
+                        }}
                       >
                         {r.message}
-                      </Text>
+                      </RNText>
                     </View>
                   </View>
                 );
               })}
             </View>
-          </View>
+          </SurfaceCard>
         ) : (
-          <View
+          <SurfaceCard
+            isDark={isDark}
             style={{
-              padding: 28,
-              borderRadius: 20,
-              backgroundColor: isDark
-                ? "rgba(34,197,94,0.08)"
-                : "rgba(34,197,94,0.06)",
-              borderWidth: 1,
               borderColor: isDark
                 ? "rgba(34,197,94,0.25)"
                 : "rgba(34,197,94,0.2)",
+              backgroundColor: isDark
+                ? "rgba(34,197,94,0.08)"
+                : "rgba(34,197,94,0.06)",
               gap: 12,
             }}
           >
-            <View className="flex-row items-center gap-2">
-              <Info size={24} color={THEME.primary} strokeWidth={2} />
-              <Text
-                className="font-semibold text-base"
-                style={{ color: isDark ? "#86efac" : THEME.primary }}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 10,
+              }}
+            >
+              <Info size={22} color={THEME.primaryBright} strokeWidth={2} />
+              <RNText
+                style={{
+                  color: isDark ? "#86efac" : THEME.primary,
+                  fontSize: 16,
+                  fontWeight: "700",
+                }}
               >
                 No concerns from your profile
-              </Text>
+              </RNText>
             </View>
-            <Text className="text-sm leading-5" style={textMuted}>
+            <RNText style={{ color: textMuted, fontSize: 14, lineHeight: 20 }}>
               This product has no known allergens, conditions, or diet conflicts
               based on your Health Profile. Add allergies, conditions, or goals
               in Profile to get personalized insights.
-            </Text>
-          </View>
+            </RNText>
+          </SurfaceCard>
         )}
-      </ScrollView>
+      </ResultPage>
       <FoodAssistantChat
         visible={chatOpen}
         onClose={() => setChatOpen(false)}
@@ -244,6 +224,6 @@ export default function HealthScreen() {
         analysis={result.analysis ?? undefined}
         profile={profile}
       />
-    </View>
+    </>
   );
 }

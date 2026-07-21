@@ -1,12 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Platform } from "react-native";
 import { requireOptionalNativeModule } from "expo-modules-core";
-import type { HealthProfile, ScanResult } from "@/types/food";
+import { Platform } from "react-native";
 import { updateDailySummaryFromScan } from "@/lib/analytics";
 import {
-  type UserDataExportPayload,
   formatUserDataExportForShare,
+  type UserDataExportPayload,
 } from "@/lib/format-export-share";
+import type { HealthProfile, ScanResult } from "@/types/food";
 
 const KEYS = {
   HEALTH_PROFILE: "HEALTH_PROFILE",
@@ -24,7 +24,9 @@ export async function getRecentSearches(): Promise<string[]> {
     const raw = await AsyncStorage.getItem(KEYS.RECENT_SEARCHES);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
-    const list = Array.isArray(parsed) ? parsed.filter((s) => typeof s === "string") : [];
+    const list = Array.isArray(parsed)
+      ? parsed.filter((s) => typeof s === "string")
+      : [];
     return list.slice(0, MAX_RECENT_SEARCHES);
   } catch {
     return [];
@@ -35,10 +37,10 @@ export async function addRecentSearch(query: string): Promise<void> {
   const trimmed = String(query).trim();
   if (!trimmed) return;
   const list = await getRecentSearches();
-  const next = [trimmed, ...list.filter((s) => s.toLowerCase() !== trimmed.toLowerCase())].slice(
-    0,
-    MAX_RECENT_SEARCHES,
-  );
+  const next = [
+    trimmed,
+    ...list.filter((s) => s.toLowerCase() !== trimmed.toLowerCase()),
+  ].slice(0, MAX_RECENT_SEARCHES);
   await AsyncStorage.setItem(KEYS.RECENT_SEARCHES, JSON.stringify(next));
 }
 
@@ -51,6 +53,10 @@ export interface AppSettings {
   fontSize?: "small" | "medium" | "large";
   /** True after user dismisses onboarding checklist */
   onboardingDone?: boolean;
+  /** Write scanned nutrition to Apple Health / Health Connect */
+  healthWriteEnabled?: boolean;
+  /** Read steps from Apple Health / Health Connect (Watch, Fitbit via hub) */
+  healthReadStepsEnabled?: boolean;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -58,6 +64,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   colorScheme: "system",
   fontSize: "medium",
   onboardingDone: false,
+  healthWriteEnabled: false,
+  healthReadStepsEnabled: false,
 };
 
 type SecureStoreModule = typeof import("expo-secure-store");
@@ -107,7 +115,10 @@ export async function getHealthProfile(): Promise<HealthProfile | null> {
     const parsed = JSON.parse(raw) as HealthProfile;
     // Migrate to SecureStore when possible
     if (SecureStore) {
-      SecureStore.setItemAsync(KEYS.HEALTH_PROFILE, JSON.stringify(parsed)).catch(() => {});
+      SecureStore.setItemAsync(
+        KEYS.HEALTH_PROFILE,
+        JSON.stringify(parsed),
+      ).catch(() => {});
     }
     return parsed;
   } catch {
@@ -157,17 +168,29 @@ export async function addToScanHistory(result: ScanResult): Promise<void> {
   const list = await getScanHistory();
   const next = [result, ...list].slice(0, MAX_HISTORY);
   await AsyncStorage.setItem(KEYS.SCAN_HISTORY, JSON.stringify(next));
-  // Fire-and-forget: keep UI fast, but still update tracking.
+  // Fire-and-forget: keep UI fast, but still update tracking / hubs / widget.
   updateDailySummaryFromScan(result).catch(() => {});
+  void import("@/lib/health-sync")
+    .then((m) => m.syncScanToHealth(result))
+    .catch(() => {});
+  void import("@/lib/widget-data")
+    .then((m) => m.refreshHomeWidget())
+    .catch(() => {});
 }
 
 export async function updateScanResult(result: ScanResult): Promise<void> {
   // Keep stored results in sync when we re-analyze after profile updates.
-  const [history, favorites] = await Promise.all([getScanHistory(), getFavorites()]);
+  const [history, favorites] = await Promise.all([
+    getScanHistory(),
+    getFavorites(),
+  ]);
   const nextHistory = history.map((r) => (r.id === result.id ? result : r));
   const nextFavorites = favorites.map((r) => (r.id === result.id ? result : r));
   await Promise.all([
-    AsyncStorage.setItem(KEYS.SCAN_HISTORY, JSON.stringify(nextHistory.slice(0, MAX_HISTORY))),
+    AsyncStorage.setItem(
+      KEYS.SCAN_HISTORY,
+      JSON.stringify(nextHistory.slice(0, MAX_HISTORY)),
+    ),
     AsyncStorage.setItem(KEYS.FAVORITES, JSON.stringify(nextFavorites)),
   ]);
 }
@@ -186,17 +209,14 @@ export async function getFavorites(): Promise<ScanResult[]> {
 export async function addFavorite(result: ScanResult): Promise<void> {
   const list = await getFavorites();
   if (list.some((f) => f.id === result.id)) return;
-  await AsyncStorage.setItem(
-    KEYS.FAVORITES,
-    JSON.stringify([result, ...list])
-  );
+  await AsyncStorage.setItem(KEYS.FAVORITES, JSON.stringify([result, ...list]));
 }
 
 export async function removeFavorite(id: string): Promise<void> {
   const list = await getFavorites();
   await AsyncStorage.setItem(
     KEYS.FAVORITES,
-    JSON.stringify(list.filter((f) => f.id !== id))
+    JSON.stringify(list.filter((f) => f.id !== id)),
   );
 }
 
@@ -216,9 +236,14 @@ export async function getFavoriteNote(scanId: string): Promise<string> {
   }
 }
 
-export async function setFavoriteNote(scanId: string, note: string): Promise<void> {
+export async function setFavoriteNote(
+  scanId: string,
+  note: string,
+): Promise<void> {
   const raw = await AsyncStorage.getItem(KEYS.FAVORITE_NOTES);
-  const map: Record<string, string> = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  const map: Record<string, string> = raw
+    ? (JSON.parse(raw) as Record<string, string>)
+    : {};
   if (note.trim()) map[scanId] = note.trim();
   else delete map[scanId];
   await AsyncStorage.setItem(KEYS.FAVORITE_NOTES, JSON.stringify(map));
@@ -255,10 +280,12 @@ export async function getSettings(): Promise<AppSettings> {
   }
 }
 
-export async function setSettings(settings: Partial<AppSettings>): Promise<void> {
+export async function setSettings(
+  settings: Partial<AppSettings>,
+): Promise<void> {
   const current = await getSettings();
   await AsyncStorage.setItem(
     KEYS.SETTINGS,
-    JSON.stringify({ ...current, ...settings })
+    JSON.stringify({ ...current, ...settings }),
   );
 }

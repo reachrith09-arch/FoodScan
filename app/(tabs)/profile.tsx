@@ -1,33 +1,42 @@
+import { AlertTriangle, Heart, Target, UserRound } from "lucide-react-native";
 import * as React from "react";
 import {
   ActivityIndicator,
-  Animated,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
   Pressable,
   Text as RNText,
+  ScrollView,
   useColorScheme,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/app-header";
-import { Button } from "@/components/ui/button.native";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CountryDropdown } from "@/components/country-dropdown";
+import { ExpandableSection } from "@/components/expandable-section";
 import { TagSection } from "@/components/tag-section";
-import { Text } from "@/components/ui/text";
+import { Input } from "@/components/ui/input";
+import {
+  ActionTile,
+  GreenHero,
+  PageIntro,
+  SectionHeader,
+  SurfaceCard,
+  useSurface,
+} from "@/components/ui-surface";
+import { COUNTRY_OPTIONS } from "@/data/countries";
+import {
+  ALLERGY_PRESETS,
+  CONDITION_PRESETS,
+  DIETARY_PRESETS,
+  GOAL_PRESETS,
+} from "@/data/profile-presets";
 import {
   getHealthProfile,
   hasMinimumProfile,
   setHealthProfile,
 } from "@/lib/storage";
-import { useFontSize } from "@/lib/use-settings";
-import { ExpandableSection } from "@/components/expandable-section";
-import { Input } from "@/components/ui/input";
+import { THEME } from "@/lib/theme";
 import type { ActivityLevel, AgeRange, HealthProfile } from "@/types/food";
 import { EMPTY_HEALTH_PROFILE } from "@/types/food";
-import { CountryDropdown } from "@/components/country-dropdown";
-import { COUNTRY_OPTIONS } from "@/data/countries";
-import { THEME } from "@/lib/theme";
 
 const AGE_OPTIONS: { value: AgeRange; label: string }[] = [
   { value: "under-18", label: "Under 18" },
@@ -45,25 +54,60 @@ const ACTIVITY_OPTIONS: { value: ActivityLevel; label: string }[] = [
   { value: "very-active", label: "Very active" },
 ];
 
-// Use a large offset so the header always moves fully off-screen (AppHeader height varies).
-const HEADER_HIDE_OFFSET = 140;
-
-const textWhite = { color: "#ffffff" as const };
-const textMuted = { color: "#a1a1aa" as const };
+function ChoiceChip({
+  label,
+  selected,
+  onPress,
+  isDark,
+  textPrimary,
+  border,
+  inputBg,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  isDark: boolean;
+  textPrimary: string;
+  border: string;
+  inputBg: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={{
+        borderRadius: 12,
+        borderWidth: 1,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        borderColor: selected ? THEME.primary : border,
+        backgroundColor: selected
+          ? isDark
+            ? "rgba(34,197,94,0.14)"
+            : "rgba(21,128,61,0.1)"
+          : inputBg,
+      }}
+    >
+      <RNText
+        style={{
+          fontSize: 13,
+          fontWeight: selected ? "700" : "500",
+          color: selected ? THEME.primaryBright : textPrimary,
+        }}
+      >
+        {label}
+      </RNText>
+    </Pressable>
+  );
+}
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === "dark";
-  const headerHeight = React.useMemo(
-    () => insets.top + 54,
-    [insets.top],
-  );
-  const headerY = React.useRef(new Animated.Value(0)).current;
-  const lastScrollY = React.useRef(0);
-  const headerVisible = React.useRef(true);
+  const isDark = useColorScheme() === "dark";
+  const { pageBg, textPrimary, textMuted, border, inputBg } =
+    useSurface(isDark);
 
-  const [profile, setProfile] = React.useState<HealthProfile>(EMPTY_HEALTH_PROFILE);
+  const [profile, setProfile] =
+    React.useState<HealthProfile>(EMPTY_HEALTH_PROFILE);
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
   const [saved, setSaved] = React.useState(false);
@@ -88,239 +132,365 @@ export default function ProfileScreen() {
   };
 
   const hasMinimum = hasMinimumProfile(profile);
-  const { titleSize } = useFontSize();
-
-  const setBarVisible = React.useCallback(
-    (visible: boolean) => {
-      if (visible === headerVisible.current) return;
-      headerVisible.current = visible;
-      Animated.timing(headerY, {
-        toValue: visible ? 0 : -HEADER_HIDE_OFFSET,
-        duration: 200,
-        useNativeDriver: true,
-      }).start();
-    },
-    [headerY],
-  );
-
-  const onScroll = React.useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const y = e.nativeEvent.contentOffset.y;
-      const dy = y - lastScrollY.current;
-      lastScrollY.current = y;
-      if (y <= 8) {
-        setBarVisible(true);
-        return;
-      }
-      if (dy > 6) setBarVisible(false);
-      else if (dy < -6) setBarVisible(true);
-    },
-    [setBarVisible],
-  );
+  const essentialsCount =
+    (profile.allergies?.length ?? 0) +
+    (profile.conditions?.length ?? 0) +
+    (profile.dietaryPreferences?.length ?? 0) +
+    (profile.goals?.length ?? 0);
 
   if (loading) {
     return (
-      <View className="flex-1 items-center justify-center" style={{ backgroundColor: isDark ? THEME.darkBg : THEME.bgLight }}>
-        <ActivityIndicator size="large" color={isDark ? "#ffffff" : undefined} />
+      <View
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: pageBg,
+        }}
+      >
+        <ActivityIndicator size="large" color={THEME.primaryBright} />
       </View>
     );
   }
 
   return (
-    <View
-      className="flex-1"
-      style={{ backgroundColor: isDark ? THEME.darkBg : THEME.bgLight }}
-    >
-      <Animated.View
+    <View style={{ flex: 1, backgroundColor: pageBg }}>
+      <AppHeader
+        title="Profile"
+        showBrandMark={false}
+        rightIcon="settings"
+        rightLabel="Open settings"
+        rightHref="/(tabs)/settings"
+      />
+
+      <ScrollView
+        style={{ flex: 1, backgroundColor: pageBg }}
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 16,
+          paddingBottom: Math.max(insets.bottom, 12) + 100,
+        }}
+        keyboardShouldPersistTaps="handled"
+      >
+        <PageIntro
+          title="Who are you feeding?"
+          subtitle="Personalize scores and alerts for your body"
+          isDark={isDark}
+        />
+
+        <GreenHero
+          isDark={isDark}
+          icon={UserRound}
+          style={{ marginBottom: 12 }}
+        >
+          <View>
+            <RNText
+              style={{
+                color: "rgba(255,255,255,0.85)",
+                fontSize: 13,
+                fontWeight: "600",
+              }}
+            >
+              Health profile
+            </RNText>
+            <RNText
+              style={{
+                color: THEME.white,
+                fontSize: 22,
+                fontWeight: "800",
+                marginTop: 6,
+                letterSpacing: -0.4,
+              }}
+            >
+              {hasMinimum
+                ? "Ready for personalized insights"
+                : "Add essentials to personalize"}
+            </RNText>
+            <RNText
+              style={{
+                color: "rgba(255,255,255,0.8)",
+                fontSize: 13,
+                marginTop: 6,
+              }}
+            >
+              {essentialsCount > 0
+                ? `${essentialsCount} preference${essentialsCount === 1 ? "" : "s"} set`
+                : "Allergies, conditions, diet, or goals"}
+            </RNText>
+          </View>
+        </GreenHero>
+
+        <View style={{ flexDirection: "row", gap: 12, marginBottom: 20 }}>
+          <ActionTile
+            label={String(profile.allergies?.length ?? 0)}
+            sub="Allergies"
+            icon={AlertTriangle}
+            isDark={isDark}
+          />
+          <ActionTile
+            label={String(profile.conditions?.length ?? 0)}
+            sub="Conditions"
+            icon={Heart}
+            isDark={isDark}
+          />
+          <ActionTile
+            label={String(profile.goals?.length ?? 0)}
+            sub="Goals"
+            icon={Target}
+            isDark={isDark}
+          />
+        </View>
+
+        <SectionHeader title="Essentials" isDark={isDark} />
+
+        <SurfaceCard isDark={isDark} style={{ marginBottom: 16, gap: 18 }}>
+          <RNText style={{ color: textMuted, fontSize: 13, lineHeight: 18 }}>
+            Add allergies, conditions, preferences, or goals for personalized
+            insights.
+          </RNText>
+          <TagSection
+            label="Allergies"
+            value={profile.allergies}
+            onChange={(v) => setProfile((p) => ({ ...p, allergies: v }))}
+            options={ALLERGY_PRESETS}
+            isDark={isDark}
+          />
+          <TagSection
+            label="Conditions"
+            value={profile.conditions}
+            onChange={(v) => setProfile((p) => ({ ...p, conditions: v }))}
+            options={CONDITION_PRESETS}
+            isDark={isDark}
+          />
+          <TagSection
+            label="Dietary preferences"
+            value={profile.dietaryPreferences}
+            onChange={(v) =>
+              setProfile((p) => ({ ...p, dietaryPreferences: v }))
+            }
+            options={DIETARY_PRESETS}
+            isDark={isDark}
+          />
+          <TagSection
+            label="Goals"
+            value={profile.goals}
+            onChange={(v) => setProfile((p) => ({ ...p, goals: v }))}
+            options={GOAL_PRESETS}
+            isDark={isDark}
+          />
+        </SurfaceCard>
+
+        <SectionHeader title="Optional details" isDark={isDark} />
+
+        <SurfaceCard isDark={isDark} style={{ marginBottom: 14, gap: 12 }}>
+          <RNText style={{ color: textMuted, fontSize: 13, lineHeight: 18 }}>
+            Extra context for more tailored advice. Skip if you prefer.
+          </RNText>
+
+          <ExpandableSection
+            title="Medications"
+            defaultOpen={false}
+            isDark={isDark}
+          >
+            <TagSection
+              label="Medications"
+              value={profile.medications ?? []}
+              onChange={(v) => setProfile((p) => ({ ...p, medications: v }))}
+              placeholder="e.g. warfarin, statins, metformin, MAOI"
+              optional
+              isDark={isDark}
+            />
+          </ExpandableSection>
+
+          <ExpandableSection
+            title="Country or region"
+            defaultOpen={false}
+            isDark={isDark}
+          >
+            <View style={{ gap: 8 }}>
+              <RNText style={{ color: textMuted, fontSize: 12 }}>
+                We&apos;ll prioritize common brands for your area.
+              </RNText>
+              <CountryDropdown
+                value={profile.countryCode}
+                options={COUNTRY_OPTIONS}
+                onSelect={(value) =>
+                  setProfile((p) => ({ ...p, countryCode: value }))
+                }
+                isDark={isDark}
+              />
+            </View>
+          </ExpandableSection>
+
+          <ExpandableSection
+            title="Age & activity"
+            defaultOpen={false}
+            isDark={isDark}
+          >
+            <View style={{ gap: 12 }}>
+              <RNText style={{ color: textMuted, fontSize: 13 }}>
+                Age range
+              </RNText>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {AGE_OPTIONS.map((opt) => (
+                  <ChoiceChip
+                    key={opt.value}
+                    label={opt.label}
+                    selected={profile.ageRange === opt.value}
+                    onPress={() =>
+                      setProfile((p) => ({ ...p, ageRange: opt.value }))
+                    }
+                    isDark={isDark}
+                    textPrimary={textPrimary}
+                    border={border}
+                    inputBg={inputBg}
+                  />
+                ))}
+              </View>
+              <RNText style={{ color: textMuted, fontSize: 13, marginTop: 4 }}>
+                Activity level
+              </RNText>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {ACTIVITY_OPTIONS.map((opt) => (
+                  <ChoiceChip
+                    key={opt.value}
+                    label={opt.label}
+                    selected={profile.activityLevel === opt.value}
+                    onPress={() =>
+                      setProfile((p) => ({
+                        ...p,
+                        activityLevel: opt.value,
+                      }))
+                    }
+                    isDark={isDark}
+                    textPrimary={textPrimary}
+                    border={border}
+                    inputBg={inputBg}
+                  />
+                ))}
+              </View>
+            </View>
+          </ExpandableSection>
+
+          <ExpandableSection
+            title="Daily nutrient targets"
+            defaultOpen={false}
+            isDark={isDark}
+          >
+            <View style={{ gap: 8 }}>
+              <RNText style={{ color: textMuted, fontSize: 13 }}>
+                Max sodium (mg/day)
+              </RNText>
+              <Input
+                value={
+                  profile.nutrientGoals?.sodiumMgMax != null
+                    ? String(profile.nutrientGoals.sodiumMgMax)
+                    : ""
+                }
+                onChangeText={(t) => {
+                  const n = parseInt(t, 10);
+                  setProfile((p) => ({
+                    ...p,
+                    nutrientGoals: {
+                      ...p.nutrientGoals,
+                      sodiumMgMax: Number.isFinite(n) ? n : undefined,
+                    },
+                  }));
+                }}
+                placeholder="e.g. 2300"
+                keyboardType="number-pad"
+              />
+              <RNText style={{ color: textMuted, fontSize: 13, marginTop: 8 }}>
+                Max sugar (g/day)
+              </RNText>
+              <Input
+                value={
+                  profile.nutrientGoals?.sugarGMax != null
+                    ? String(profile.nutrientGoals.sugarGMax)
+                    : ""
+                }
+                onChangeText={(t) => {
+                  const n = parseInt(t, 10);
+                  setProfile((p) => ({
+                    ...p,
+                    nutrientGoals: {
+                      ...p.nutrientGoals,
+                      sugarGMax: Number.isFinite(n) ? n : undefined,
+                    },
+                  }));
+                }}
+                placeholder="e.g. 50"
+                keyboardType="number-pad"
+              />
+            </View>
+          </ExpandableSection>
+        </SurfaceCard>
+
+        <RNText
+          style={{
+            color: textMuted,
+            fontSize: 13,
+            textAlign: "center",
+            marginBottom: 8,
+          }}
+        >
+          {saved
+            ? "Your profile was saved."
+            : hasMinimum
+              ? "Essentials look good. Tap Save when you make changes."
+              : "Add at least one allergy, condition, or goal, then save."}
+        </RNText>
+      </ScrollView>
+
+      <View
         style={{
           position: "absolute",
-          top: 0,
           left: 0,
           right: 0,
-          zIndex: 20,
-          transform: [{ translateY: headerY }],
-        }}
-      >
-        <AppHeader
-          subtitle="Set up your health profile for personalized insights"
-          rightLabel="Open settings"
-          rightHref="/(tabs)/settings"
-        />
-      </Animated.View>
-
-      <Animated.ScrollView
-        className="flex-1"
-        style={{ backgroundColor: isDark ? THEME.darkBg : THEME.bgLight }}
-        contentContainerStyle={{
-          paddingTop: headerHeight,
-          paddingBottom: insets.bottom + 24,
+          bottom: 0,
           paddingHorizontal: 16,
-          width: "100%",
+          paddingTop: 12,
+          paddingBottom: Math.max(insets.bottom, 12) + 4,
+          backgroundColor: pageBg,
+          borderTopWidth: 1,
+          borderTopColor: border,
         }}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
       >
-        <View className="pt-0">
-          <Card className="mb-3">
-            <CardHeader>
-              <RNText style={[isDark ? textWhite : undefined, { fontSize: titleSize, fontWeight: "600" }]}>My Health</RNText>
-              <Text className="text-sm text-muted-foreground" style={isDark ? textMuted : undefined}>
-                Add at least one of: allergies, conditions, or goals so we can give you personalized
-                food insights.
-              </Text>
-            </CardHeader>
-            <CardContent className="gap-6">
-              <TagSection
-                label="Conditions"
-                value={profile.conditions}
-                onChange={(v) => setProfile((p) => ({ ...p, conditions: v }))}
-                placeholder="e.g. diabetes, IBS, GERD, gout, PCOS, celiac"
-                isDark={isDark}
-              />
-              <TagSection
-                label="Allergies"
-                value={profile.allergies}
-                onChange={(v) => setProfile((p) => ({ ...p, allergies: v }))}
-                placeholder="e.g. nuts, dairy, sesame, shellfish, eggs, soy"
-                isDark={isDark}
-              />
-              <TagSection
-                label="Dietary preferences"
-                value={profile.dietaryPreferences}
-                onChange={(v) => setProfile((p) => ({ ...p, dietaryPreferences: v }))}
-                placeholder="e.g. vegan, keto, halal, paleo, low FODMAP"
-                isDark={isDark}
-              />
-              <TagSection
-                label="Medications (optional)"
-                value={profile.medications ?? []}
-                onChange={(v) => setProfile((p) => ({ ...p, medications: v }))}
-                placeholder="e.g. warfarin, statins, metformin, MAOI"
-                optional
-                isDark={isDark}
-              />
-              <TagSection
-                label="Goals"
-                value={profile.goals}
-                onChange={(v) => setProfile((p) => ({ ...p, goals: v }))}
-                placeholder="e.g. weight loss, heart health, gut health, anti-inflammatory"
-                isDark={isDark}
-              />
-            </CardContent>
-          </Card>
-
-          <Card className="mb-3">
-            <CardHeader>
-              <CardTitle style={isDark ? textWhite : undefined}>About you & goals</CardTitle>
-              <Text className="text-sm text-muted-foreground" style={isDark ? textMuted : undefined}>
-                Optional. Helps tailor advice (e.g. sodium for age, calories for activity).
-              </Text>
-            </CardHeader>
-            <CardContent className="gap-4">
-              <View className="gap-2">
-                <Text className="text-sm font-medium text-foreground" style={isDark ? textWhite : undefined}>Country or region</Text>
-                <Text className="text-xs text-muted-foreground" style={isDark ? textMuted : undefined}>
-                  Where you&apos;re from — we&apos;ll show the most common brands for your area.
-                </Text>
-                <CountryDropdown
-                  value={profile.countryCode}
-                  options={COUNTRY_OPTIONS}
-                  onSelect={(value) => setProfile((p) => ({ ...p, countryCode: value }))}
-                  isDark={isDark}
-                />
-              </View>
-              <ExpandableSection title="Age & activity" defaultOpen={false} isDark={isDark}>
-                <View className="gap-3">
-                  <Text className="text-sm text-muted-foreground" style={isDark ? textMuted : undefined}>Age range</Text>
-                  <View className="flex-row flex-wrap gap-2">
-                    {AGE_OPTIONS.map((opt) => (
-                      <Pressable
-                        key={opt.value}
-                        onPress={() => setProfile((p) => ({ ...p, ageRange: opt.value }))}
-                        className="rounded-lg border px-3 py-2"
-                        style={{
-                          borderColor: profile.ageRange === opt.value ? "#16a34a" : isDark ? "#333" : "#e5e7eb",
-                          backgroundColor: profile.ageRange === opt.value ? "rgba(34,197,94,0.1)" : isDark ? "#1a1a1a" : "#f8fafc",
-                        }}
-                      >
-                        <Text className="text-sm" style={{ color: profile.ageRange === opt.value ? "#16a34a" : isDark ? "#e5e5e5" : "#18181b" }}>{opt.label}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                  <Text className="text-sm text-muted-foreground mt-1" style={isDark ? textMuted : undefined}>Activity level</Text>
-                  <View className="flex-row flex-wrap gap-2">
-                    {ACTIVITY_OPTIONS.map((opt) => (
-                      <Pressable
-                        key={opt.value}
-                        onPress={() => setProfile((p) => ({ ...p, activityLevel: opt.value }))}
-                        className="rounded-lg border px-3 py-2"
-                        style={{
-                          borderColor: profile.activityLevel === opt.value ? "#16a34a" : isDark ? "#333" : "#e5e7eb",
-                          backgroundColor: profile.activityLevel === opt.value ? "rgba(34,197,94,0.1)" : isDark ? "#1a1a1a" : "#f8fafc",
-                        }}
-                      >
-                        <Text className="text-sm" style={{ color: profile.activityLevel === opt.value ? "#16a34a" : isDark ? "#e5e5e5" : "#18181b" }}>{opt.label}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                </View>
-              </ExpandableSection>
-              <ExpandableSection title="Daily goals (optional)" defaultOpen={false} isDark={isDark}>
-                <View className="gap-2">
-                  <Text className="text-sm text-muted-foreground" style={isDark ? textMuted : undefined}>Max sodium (mg/day)</Text>
-                  <Input
-                    value={profile.nutrientGoals?.sodiumMgMax != null ? String(profile.nutrientGoals.sodiumMgMax) : ""}
-                    onChangeText={(t) => {
-                      const n = parseInt(t, 10);
-                      setProfile((p) => ({
-                        ...p,
-                        nutrientGoals: { ...p.nutrientGoals, sodiumMgMax: Number.isFinite(n) ? n : undefined },
-                      }));
-                    }}
-                    placeholder="e.g. 2300"
-                    keyboardType="number-pad"
-                  />
-                  <Text className="text-sm text-muted-foreground mt-2" style={isDark ? textMuted : undefined}>Max sugar (g/day)</Text>
-                  <Input
-                    value={profile.nutrientGoals?.sugarGMax != null ? String(profile.nutrientGoals.sugarGMax) : ""}
-                    onChangeText={(t) => {
-                      const n = parseInt(t, 10);
-                      setProfile((p) => ({
-                        ...p,
-                        nutrientGoals: { ...p.nutrientGoals, sugarGMax: Number.isFinite(n) ? n : undefined },
-                      }));
-                    }}
-                    placeholder="e.g. 50"
-                    keyboardType="number-pad"
-                  />
-                </View>
-              </ExpandableSection>
-            </CardContent>
-          </Card>
-
-          <View className="mt-4 pt-4">
-            <Button
-              onPress={handleSave}
-              disabled={saving}
-              className="w-full bg-[#16a34a]"
-              style={isDark ? { borderWidth: 1, borderColor: "#525252" } : undefined}
+        <Pressable
+          onPress={() => void handleSave()}
+          disabled={saving}
+          accessibilityRole="button"
+          accessibilityLabel={saved ? "Profile saved" : "Save profile"}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: THEME.primary,
+            borderRadius: 16,
+            paddingVertical: 16,
+            opacity: saving ? 0.7 : 1,
+            shadowColor: THEME.primary,
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.25,
+            shadowRadius: 8,
+            elevation: 4,
+          }}
+        >
+          {saving ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <RNText
+              style={{
+                color: THEME.white,
+                fontSize: 17,
+                fontWeight: "700",
+              }}
             >
-              {saving ? (
-                <ActivityIndicator color="#fff" />
-              ) : saved ? (
-                <Text className="text-white">Saved</Text>
-              ) : (
-                <Text className="text-white">Save profile</Text>
-              )}
-            </Button>
-            {hasMinimum && (
-              <Text className="mt-2 text-center text-sm text-muted-foreground" style={isDark ? textMuted : undefined}>
-                Profile is complete. You can now get personalized insights.
-              </Text>
-            )}
-          </View>
-        </View>
-      </Animated.ScrollView>
+              {saved ? "Saved" : "Save profile"}
+            </RNText>
+          )}
+        </Pressable>
+      </View>
     </View>
   );
 }

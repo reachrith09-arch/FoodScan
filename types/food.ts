@@ -182,6 +182,22 @@ export interface ProductAnalysis {
   synergyWarnings: SynergyWarning[];
   regulationComparisons: RegulationComparison[];
   healthRisks: HealthRisk[];
+  /**
+   * How complete the product data was for scoring.
+   * Incomplete OFF records are capped so they can't look healthier than well-documented ones.
+   */
+  dataConfidence?: ScoreDataConfidence;
+}
+
+/** Completeness of nutrient / processing inputs used by `analyzeProduct`. */
+export interface ScoreDataConfidence {
+  /** 0–1 fraction of key fields present */
+  score: number;
+  level: "high" | "medium" | "low";
+  /** Human-readable missing pieces, e.g. "sugar", "sodium" */
+  missing: string[];
+  /** Max overall score allowed given this confidence (100 = no cap) */
+  scoreCap: number;
 }
 
 /** One line from AI vision + user edits on the photo scan confirm step. */

@@ -1,3 +1,5 @@
+import * as ExpoCamera from "expo-camera";
+import { requireOptionalNativeModule } from "expo-modules-core";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as React from "react";
 import {
@@ -8,27 +10,30 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { requireOptionalNativeModule } from "expo-modules-core";
-import * as ExpoCamera from "expo-camera";
 import { Button } from "@/components/ui/button.native";
 import { Text } from "@/components/ui/text";
-import { addToScanHistory } from "@/lib/storage";
-import { getProductByBarcode } from "@/lib/open-food-facts";
+import { SproutHeroLoader } from "@/components/sprout-hero-loader";
 import { lookupProductOnline } from "@/lib/lookup-product-online";
-import { getHealthProfile } from "@/lib/storage";
-import { analyzeProduct } from "@/lib/scoring";
 import { getCachedProduct, isOnline } from "@/lib/offline";
+import { getProductByBarcode } from "@/lib/open-food-facts";
+import { analyzeProduct } from "@/lib/scoring";
+import { addToScanHistory, getHealthProfile } from "@/lib/storage";
 import type { ScanResult } from "@/types/food";
 
 type CameraFacing = "back" | "front";
 
 export default function ScannerScreen() {
-  const [cameraAvailable, setCameraAvailable] = React.useState<boolean | null>(null);
-  const [permission, requestPermission, getPermission] = ExpoCamera.useCameraPermissions({
-    get: true,
-  });
+  const [cameraAvailable, setCameraAvailable] = React.useState<boolean | null>(
+    null,
+  );
+  const [permission, requestPermission, getPermission] =
+    ExpoCamera.useCameraPermissions({
+      get: true,
+    });
   const [requestingPermission, setRequestingPermission] = React.useState(false);
-  const [permissionError, setPermissionError] = React.useState<string | null>(null);
+  const [permissionError, setPermissionError] = React.useState<string | null>(
+    null,
+  );
   const [loading, setLoading] = React.useState(false);
   const [scanned, setScanned] = React.useState(false);
   const [facing, setFacing] = React.useState<CameraFacing>("back");
@@ -40,6 +45,7 @@ export default function ScannerScreen() {
   }, []);
 
   const [notFound, setNotFound] = React.useState(false);
+  const [missedBarcode, setMissedBarcode] = React.useState<string | null>(null);
   const [offlineMiss, setOfflineMiss] = React.useState(false);
   const [offlineHit, setOfflineHit] = React.useState(false);
 
@@ -52,7 +58,7 @@ export default function ScannerScreen() {
     React.useCallback(() => {
       if (permission?.granted) return;
       getPermission();
-    }, [getPermission, permission?.granted])
+    }, [getPermission, permission?.granted]),
   );
 
   const handleBarcodeScanned = React.useCallback(
@@ -80,6 +86,7 @@ export default function ScannerScreen() {
           product = await lookupProductOnline(`barcode ${data}`, data);
         }
         if (!product) {
+          setMissedBarcode(data);
           setNotFound(true);
           setLoading(false);
           setScanned(false);
@@ -103,7 +110,7 @@ export default function ScannerScreen() {
         setScanned(false);
       }
     },
-    [scanned, loading, router]
+    [scanned, loading, router],
   );
 
   if (cameraAvailable === false) {
@@ -113,7 +120,8 @@ export default function ScannerScreen() {
           Camera module isn’t available in this build.
         </Text>
         <Text className="mb-6 text-center text-muted-foreground">
-          Rebuild the app so native modules are included (run the iOS build again), then reopen the dev client.
+          Rebuild the app so native modules are included (run the iOS build
+          again), then reopen the dev client.
         </Text>
         <Button onPress={() => router.back()} variant="secondary">
           <Text className="text-secondary-foreground">Back</Text>
@@ -165,12 +173,16 @@ export default function ScannerScreen() {
           We need camera access to scan barcodes.
         </Text>
         {isWeb && (
-          <Text className="mb-3 text-center text-sm text-muted-foreground">
-            When you tap the button below, your browser may ask for camera access. Allow it to continue.
+          <Text className="mb-3 text-center text-muted-foreground text-sm">
+            When you tap the button below, your browser may ask for camera
+            access. Allow it to continue.
           </Text>
         )}
         <TouchableOpacity
-          style={[styles.grantPermissionButton, requestingPermission && styles.grantPermissionButtonDisabled]}
+          style={[
+            styles.grantPermissionButton,
+            requestingPermission && styles.grantPermissionButtonDisabled,
+          ]}
           onPress={handleContinueToSystemPermission}
           disabled={requestingPermission}
           activeOpacity={0.8}
@@ -183,8 +195,9 @@ export default function ScannerScreen() {
           )}
         </TouchableOpacity>
         {(permissionError || !canAskAgain) && (
-          <Text className="mt-3 text-center text-sm text-muted-foreground">
-            {permissionError ?? "Camera was denied. Open Settings to enable it, then return here."}
+          <Text className="mt-3 text-center text-muted-foreground text-sm">
+            {permissionError ??
+              "Camera was denied. Open Settings to enable it, then return here."}
           </Text>
         )}
         {(!canAskAgain || permissionError) && (
@@ -214,29 +227,69 @@ export default function ScannerScreen() {
       ) : null}
       {loading && (
         <View style={styles.overlay}>
-          <ActivityIndicator size="large" color="#fff" />
-          <Text className="mt-2 text-white">Looking up product...</Text>
+          <View style={{ width: "86%", maxWidth: 340 }}>
+            <SproutHeroLoader
+              height={120}
+              size={56}
+              label="Looking up product…"
+            />
+          </View>
         </View>
       )}
       {notFound && (
         <View style={styles.notFound}>
-          <Text className="text-center text-white">
-            Product not found. Try another barcode.
+          <Text className="text-center font-semibold text-base text-white">
+            Product not in our database
           </Text>
-          <Button
-            variant="secondary"
-            className="mt-2"
-            onPress={() => setNotFound(false)}
-            accessibilityLabel="Scan again"
-          >
-            <Text className="text-secondary-foreground">Scan again</Text>
-          </Button>
+          <Text className="mt-2 text-center text-sm text-white/80">
+            {missedBarcode
+              ? `Barcode ${missedBarcode}. Search by name, or describe the label.`
+              : "Try search by name, or describe the label manually."}
+          </Text>
+          <View className="mt-4 w-full gap-2 px-4">
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setNotFound(false);
+                setMissedBarcode(null);
+                router.push({
+                  pathname: "/search",
+                  params: missedBarcode ? { q: missedBarcode } : undefined,
+                });
+              }}
+              accessibilityLabel="Search by product name"
+            >
+              <Text className="text-secondary-foreground">Search by name</Text>
+            </Button>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setNotFound(false);
+                setMissedBarcode(null);
+                router.push("/label");
+              }}
+              accessibilityLabel="Describe the food manually"
+            >
+              <Text className="text-secondary-foreground">Describe food</Text>
+            </Button>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setNotFound(false);
+                setMissedBarcode(null);
+              }}
+              accessibilityLabel="Scan again"
+            >
+              <Text className="text-secondary-foreground">Scan again</Text>
+            </Button>
+          </View>
         </View>
       )}
       {offlineMiss && (
         <View style={styles.notFound}>
           <Text className="text-center text-white">
-            Offline and this product isn’t cached yet. Connect to the internet to look it up.
+            Offline and this product isn’t cached yet. Connect to the internet
+            to look it up.
           </Text>
           <Button
             variant="secondary"
@@ -264,7 +317,10 @@ export default function ScannerScreen() {
         </View>
       )}
       <View style={styles.footer}>
-        <TouchableOpacity style={styles.flipButton} onPress={toggleCameraFacing}>
+        <TouchableOpacity
+          style={styles.flipButton}
+          onPress={toggleCameraFacing}
+        >
           <Text style={styles.flipButtonText}>Flip Camera</Text>
         </TouchableOpacity>
         <Button

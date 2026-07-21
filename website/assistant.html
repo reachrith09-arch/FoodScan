@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Food assistant — FoodScan</title>
+    <meta
+      name="description"
+      content="How the FoodScan assistant uses your scan context, when it needs the network, and what it should not be trusted to do."
+    />
+    <link rel="icon" href="images/icon.png" type="image/png" sizes="any" />
+    <link rel="stylesheet" href="./styles.css" />
+    <meta name="theme-color" content="#14532d" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="index.html">
+          <img src="images/icon.png" alt="" width="40" height="40" class="brand-img" decoding="async" />
+          <span>FoodScan</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="index.html">Home</a>
+          <a href="scanning.html">Scanning</a>
+          <a href="scores-insights.html">Scores</a>
+          <a href="assistant.html" class="nav-active" aria-current="page">Assistant</a>
+          <a href="privacy-security.html">Privacy</a>
+          <a href="faq.html">FAQ</a>
+          <a class="btn btn-primary" href="download.html">App Store</a>
+        </nav>
+      </div>
+    </header>
+
+    <header class="page-head">
+      <div class="wrap">
+        <h1>Food assistant</h1>
+        <p class="lede">
+          The assistant is not a generic chatbot bolted onto a calorie counter. It is designed to
+          answer <strong>in the context of what you last scanned or logged</strong>—ingredient lists,
+          nutrition panels, and meal breakdowns already on screen.
+        </p>
+      </div>
+    </header>
+
+    <article class="prose wrap">
+      <h2>Context-first answers</h2>
+      <p>
+        Questions like “Why is sodium flagged here?” or “What’s a lower-sugar alternative to this
+        bar?” land better when the model can see the same structured data you see. FoodScan routes
+        assistant requests through your configured backend (for example Supabase Edge Functions)
+        with that context attached, rather than expecting the model to guess your pantry from a
+        blank prompt.
+      </p>
+
+      <h2>When the network is required</h2>
+      <p>
+        Assistant turns require an active session to your backend. They are not fully offline
+        conversational caches. Plan for brief latency on cellular links and graceful failure when
+        airplane mode is on.
+      </p>
+
+      <h2>Limits and misuse cases</h2>
+      <ul>
+        <li>
+          <strong>Allergens:</strong> The assistant may restate ingredients; it does not replace
+          manufacturer allergen advisories or your allergy action plan.
+        </li>
+        <li>
+          <strong>Dosing and conditions:</strong> Do not use assistant output to adjust medications
+          or treat conditions—ask a licensed professional.
+        </li>
+        <li>
+          <strong>Novel foods:</strong> Poor photos, rare regional products, or mis-scanned barcodes
+          produce weak context; answers will be thin or wrong. Fix the scan first.
+        </li>
+      </ul>
+
+      <h2>Third-party models</h2>
+      <p>
+        Depending on deployment, the assistant may call external LLM APIs you configure on the
+        server. Those providers have their own retention and safety policies; your project’s
+        privacy posture should mention them explicitly if enabled.
+      </p>
+
+      <p><a href="privacy-security.html">Privacy &amp; data flows →</a></p>
+    </article>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <a class="brand" href="index.html">
+          <img src="images/icon.png" alt="" width="28" height="28" class="brand-img" decoding="async" />
+          <span>FoodScan</span>
+        </a>
+        <nav class="footer-nav" aria-label="Footer">
+          <a href="scanning.html">Scanning</a>
+          <a href="scores-insights.html">Scores</a>
+          <a href="assistant.html">Assistant</a>
+          <a href="privacy-security.html">Privacy</a>
+          <a href="faq.html">FAQ</a>
+          <a href="download.html">App Store</a>
+        </nav>
+        <p class="footer-meta">
+          © <span id="y"></span> FoodScan ·
+          <a href="https://github.com/reachrith09-arch/FoodScan" rel="noopener noreferrer">GitHub</a>
+        </p>
+      </div>
+    </footer>
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+    </script>
+  </body>
+</html>

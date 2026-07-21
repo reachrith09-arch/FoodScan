@@ -1,16 +1,23 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
+import {
+  Beef,
+  Candy,
+  Droplets,
+  Flame,
+  FlaskConical,
+  Scale,
+  Wheat,
+} from "lucide-react-native";
 import * as React from "react";
-import { ActivityIndicator, ScrollView, useColorScheme, View } from "react-native";
-import { Beef, Candy, Droplets, Flame, FlaskConical, Scale, Wheat } from "lucide-react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Button } from "@/components/ui/button.native";
-import { ResultHeader } from "@/components/result-header";
-import { Text } from "@/components/ui/text";
+import { Text as RNText, useColorScheme, View } from "react-native";
 import { FoodAssistantChat } from "@/components/food-assistant-chat";
+import { ResultHeader } from "@/components/result-header";
+import { ResultIntro, ResultPage } from "@/components/result-screen";
+import { IconBadge, SurfaceCard, useSurface } from "@/components/ui-surface";
 import { getHealthProfile } from "@/lib/storage";
-import { useUnits } from "@/lib/use-settings";
-import { useScanResult } from "@/lib/use-scan-result";
 import { THEME } from "@/lib/theme";
+import { useScanResult } from "@/lib/use-scan-result";
+import { useUnits } from "@/lib/use-settings";
 
 function NutrientRow({
   label,
@@ -25,28 +32,39 @@ function NutrientRow({
   isDark: boolean;
   icon?: React.ElementType;
 }) {
+  const { textPrimary, border, inputBg } = useSurface(isDark);
   return (
     <View
       style={{
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        paddingVertical: 14,
-        paddingHorizontal: 16,
-        borderRadius: 12,
-        backgroundColor: isDark ? "#18181b" : "#f8fafc",
+        paddingVertical: 12,
+        paddingHorizontal: 12,
+        borderRadius: 14,
+        backgroundColor: inputBg,
         marginBottom: 8,
         borderWidth: 1,
-        borderColor: isDark ? "#262626" : "#e2e8f0",
+        borderColor: border,
       }}
     >
-      <View className="flex-row items-center gap-3">
-        {Icon && <Icon size={22} color={isDark ? "#a1a1aa" : THEME.mutedGrey} strokeWidth={2} />}
-        <Text className="text-base font-medium" style={{ color: isDark ? "#f4f4f5" : "#18181b" }}>{label}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        {Icon ? (
+          <Icon size={20} color={THEME.primaryBright} strokeWidth={2} />
+        ) : null}
+        <RNText style={{ color: textPrimary, fontSize: 15, fontWeight: "600" }}>
+          {label}
+        </RNText>
       </View>
-      <Text className="text-base font-semibold" style={{ color: isDark ? "#f4f4f5" : THEME.primary }}>
+      <RNText
+        style={{
+          color: isDark ? textPrimary : THEME.primary,
+          fontSize: 15,
+          fontWeight: "700",
+        }}
+      >
         {value} {unit}
-      </Text>
+      </RNText>
     </View>
   );
 }
@@ -55,11 +73,11 @@ export default function NutritionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const isDark = useColorScheme() === "dark";
-  const insets = useSafeAreaInsets();
-  const textWhite = isDark ? { color: "#ffffff" } : undefined;
-  const textMuted = isDark ? { color: "#a1a1aa" } : undefined;
+  const { textPrimary, textMuted } = useSurface(isDark);
   const { result, loading } = useScanResult(id);
-  const [profile, setProfile] = React.useState<Awaited<ReturnType<typeof getHealthProfile>> | null>(null);
+  const [profile, setProfile] = React.useState<Awaited<
+    ReturnType<typeof getHealthProfile>
+  > | null>(null);
   const [chatOpen, setChatOpen] = React.useState(false);
 
   React.useEffect(() => {
@@ -68,117 +86,187 @@ export default function NutritionScreen() {
   const { units } = useUnits();
 
   if (loading) {
-    return (
-      <View className="flex-1 items-center justify-center" style={{ backgroundColor: isDark ? "#000" : THEME.bgLight }}>
-        <ActivityIndicator size="large" color={THEME.primary} />
-      </View>
-    );
+    return <ResultPage loading header={null} />;
   }
   if (!result) {
-    return (
-      <View className="flex-1 items-center justify-center p-4" style={{ backgroundColor: isDark ? "#000" : THEME.bgLight }}>
-        <Text className="text-muted-foreground">Result not found.</Text>
-        <Button className="mt-4" onPress={() => router.back()}><Text>Back</Text></Button>
-      </View>
-    );
+    return <ResultPage notFound onBack={() => router.back()} header={null} />;
   }
 
   const nut = result.product.nutriments;
-  const hasNutriments = nut && (nut["energy-kcal_100g"] != null || nut.proteins != null || nut.carbohydrates != null || nut.fat != null);
+  const hasNutriments =
+    nut &&
+    (nut["energy-kcal_100g"] != null ||
+      nut.proteins != null ||
+      nut.carbohydrates != null ||
+      nut.fat != null);
   const calUnit = units === "imperial" ? "Cal" : "kcal";
 
   return (
-    <View className="flex-1" style={{ backgroundColor: isDark ? "#000" : THEME.bgLight }}>
-      <ResultHeader display={result} title="Nutrition" onChatOpen={() => setChatOpen(true)} />
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, paddingTop: 8 }}
-        showsVerticalScrollIndicator={false}
+    <>
+      <ResultPage
+        header={
+          <ResultHeader
+            display={result}
+            title="Nutrition"
+            onChatOpen={() => setChatOpen(true)}
+          />
+        }
       >
+        <ResultIntro
+          title="Nutrition"
+          subtitle="Calories, macros, and key values from product data."
+        />
+
         {hasNutriments ? (
-          <View
-            style={{
-              borderRadius: 20,
-              padding: 20,
-              backgroundColor: isDark ? "#0a0a0a" : "#fff",
-              borderWidth: 1,
-              borderColor: isDark ? "#262626" : "#e5e7eb",
-              ...THEME.shadowCard,
-            }}
-          >
-            <Text className="text-lg font-semibold" style={textWhite}>
-              Nutrition ({units === "imperial" ? "per 3.5 oz" : "per 100g"})
-            </Text>
-            <Text className="mt-1 text-sm text-muted-foreground" style={textMuted}>
-              Macronutrients and key values from product data
-            </Text>
-            <View style={{ marginTop: 16 }}>
-              <View className="gap-1">
-                {nut!["energy-kcal_100g"] != null && (
-                  <NutrientRow
-                    label="Calories"
-                    value={Math.round(nut["energy-kcal_100g"]!)}
-                    unit={calUnit}
-                    isDark={isDark}
-                    icon={Flame}
-                  />
-                )}
-                {nut!.proteins != null && (
-                  <NutrientRow label="Protein" value={nut.proteins} unit="g" isDark={isDark} icon={Beef} />
-                )}
-                {nut!.carbohydrates != null && (
-                  <NutrientRow label="Carbs" value={nut.carbohydrates} unit="g" isDark={isDark} icon={Wheat} />
-                )}
-                {nut!.fat != null && (
-                  <NutrientRow label="Fat" value={nut.fat} unit="g" isDark={isDark} icon={Droplets} />
-                )}
-                {nut!.sodium_100g != null && (
-                  <NutrientRow label="Sodium" value={Math.round(nut.sodium_100g)} unit="mg" isDark={isDark} icon={FlaskConical} />
-                )}
-                {nut!.sugars_100g != null && (
-                  <NutrientRow label="Sugar" value={nut.sugars_100g} unit="g" isDark={isDark} icon={Candy} />
-                )}
-              </View>
-              {result.product.serving_size && (
-                <View
+          <SurfaceCard isDark={isDark}>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                marginBottom: 4,
+              }}
+            >
+              <IconBadge icon={Flame} isDark={isDark} />
+              <View style={{ flex: 1 }}>
+                <RNText
                   style={{
-                    marginTop: 16,
-                    padding: 12,
-                    borderRadius: 10,
-                    backgroundColor: isDark ? "rgba(34,197,94,0.08)" : "rgba(34,197,94,0.06)",
-                    borderWidth: 1,
-                    borderColor: isDark ? "rgba(34,197,94,0.2)" : "rgba(34,197,94,0.15)",
+                    color: textPrimary,
+                    fontSize: 16,
+                    fontWeight: "700",
                   }}
                 >
-                  <Text className="text-sm font-medium" style={{ color: isDark ? "#86efac" : THEME.primary }}>
-                    Serving size
-                  </Text>
-                  <Text className="mt-0.5 text-base" style={textWhite}>
-                    {result.product.serving_size}
-                  </Text>
-                </View>
-              )}
+                  Nutrition ({units === "imperial" ? "per 3.5 oz" : "per 100g"})
+                </RNText>
+                <RNText
+                  style={{ color: textMuted, fontSize: 13, marginTop: 2 }}
+                >
+                  Macronutrients and key values
+                </RNText>
+              </View>
             </View>
-          </View>
+            <View style={{ marginTop: 14 }}>
+              {nut?.["energy-kcal_100g"] != null ? (
+                <NutrientRow
+                  label="Calories"
+                  value={Math.round(nut["energy-kcal_100g"])}
+                  unit={calUnit}
+                  isDark={isDark}
+                  icon={Flame}
+                />
+              ) : null}
+              {nut?.proteins != null ? (
+                <NutrientRow
+                  label="Protein"
+                  value={nut.proteins}
+                  unit="g"
+                  isDark={isDark}
+                  icon={Beef}
+                />
+              ) : null}
+              {nut?.carbohydrates != null ? (
+                <NutrientRow
+                  label="Carbs"
+                  value={nut.carbohydrates}
+                  unit="g"
+                  isDark={isDark}
+                  icon={Wheat}
+                />
+              ) : null}
+              {nut?.fat != null ? (
+                <NutrientRow
+                  label="Fat"
+                  value={nut.fat}
+                  unit="g"
+                  isDark={isDark}
+                  icon={Droplets}
+                />
+              ) : null}
+              {nut?.sodium_100g != null ? (
+                <NutrientRow
+                  label="Sodium"
+                  value={Math.round(nut.sodium_100g)}
+                  unit="mg"
+                  isDark={isDark}
+                  icon={FlaskConical}
+                />
+              ) : null}
+              {nut?.sugars_100g != null ? (
+                <NutrientRow
+                  label="Sugar"
+                  value={nut.sugars_100g}
+                  unit="g"
+                  isDark={isDark}
+                  icon={Candy}
+                />
+              ) : null}
+              {result.product.serving_size ? (
+                <View
+                  style={{
+                    marginTop: 8,
+                    padding: 12,
+                    borderRadius: 14,
+                    backgroundColor: isDark
+                      ? "rgba(34,197,94,0.08)"
+                      : "rgba(34,197,94,0.06)",
+                    borderWidth: 1,
+                    borderColor: isDark
+                      ? "rgba(34,197,94,0.2)"
+                      : "rgba(34,197,94,0.15)",
+                  }}
+                >
+                  <RNText
+                    style={{
+                      color: isDark ? "#86efac" : THEME.primary,
+                      fontSize: 13,
+                      fontWeight: "600",
+                    }}
+                  >
+                    Serving size
+                  </RNText>
+                  <RNText
+                    style={{
+                      color: textPrimary,
+                      fontSize: 15,
+                      marginTop: 2,
+                    }}
+                  >
+                    {result.product.serving_size}
+                  </RNText>
+                </View>
+              ) : null}
+            </View>
+          </SurfaceCard>
         ) : (
-          <View
-            style={{
-              padding: 32,
-              borderRadius: 20,
-              backgroundColor: isDark ? "#18181b" : "#fff",
-              borderWidth: 1,
-              borderColor: isDark ? "#262626" : "#e5e7eb",
-              alignItems: "center",
-            }}
+          <SurfaceCard
+            isDark={isDark}
+            style={{ paddingVertical: 28, alignItems: "center" }}
           >
-            <Scale size={48} color={isDark ? "#525252" : "#94a3b8"} strokeWidth={1.5} />
-            <Text className="mt-4 text-center text-muted-foreground" style={textMuted}>
+            <Scale
+              size={44}
+              color={isDark ? "#525252" : "#94a3b8"}
+              strokeWidth={1.5}
+            />
+            <RNText
+              style={{
+                color: textMuted,
+                fontSize: 14,
+                textAlign: "center",
+                marginTop: 14,
+              }}
+            >
               No nutrition data available for this product.
-            </Text>
-          </View>
+            </RNText>
+          </SurfaceCard>
         )}
-      </ScrollView>
-      <FoodAssistantChat visible={chatOpen} onClose={() => setChatOpen(false)} product={result.product} analysis={result.analysis ?? undefined} profile={profile} />
-    </View>
+      </ResultPage>
+      <FoodAssistantChat
+        visible={chatOpen}
+        onClose={() => setChatOpen(false)}
+        product={result.product}
+        analysis={result.analysis ?? undefined}
+        profile={profile}
+      />
+    </>
   );
 }

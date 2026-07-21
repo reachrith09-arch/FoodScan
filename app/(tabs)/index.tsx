@@ -1,30 +1,30 @@
 import { useFocusEffect } from "@react-navigation/native";
 import { useRouter } from "expo-router";
-import { Camera, Crown, List, PenLine, ScanBarcode } from "lucide-react-native";
+import { ChevronRight, Crown, Salad } from "lucide-react-native";
 import { useColorScheme as useNativeWindScheme } from "nativewind";
 import * as React from "react";
 import {
-  ActivityIndicator,
-  Animated,
-  Appearance,
-  Dimensions,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
+  Alert,
   Pressable,
   Text as RNText,
-  ScrollView,
   useColorScheme,
   useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AddFoodDropdown } from "@/components/add-food-dropdown";
+import { AddFoodActions } from "@/components/add-food-actions";
 import { AppHeader } from "@/components/app-header";
+import { ScoreBadge } from "@/components/graphics/score-badge";
 import { OnboardingChecklist } from "@/components/onboarding-checklist";
+import { SproutHeroLoader } from "@/components/sprout-hero-loader";
 import { Button } from "@/components/ui/button.native";
 import { Text } from "@/components/ui/text";
+import { IconBadge, useSurface } from "@/components/ui-surface";
+import { lookupProductOnline } from "@/lib/lookup-product-online";
+import { hasMealPlanGoals } from "@/lib/meal-plan";
 import { getProductByBarcode } from "@/lib/open-food-facts";
 import { FREE_DAILY_SCANS, useSubscription } from "@/lib/revenuecat";
+import { getScanResultSubtitle, getScanResultTitle } from "@/lib/scan-display";
 import { analyzeProduct } from "@/lib/scoring";
 import {
   addToScanHistory,
@@ -33,22 +33,14 @@ import {
   getSettings,
 } from "@/lib/storage";
 import { THEME } from "@/lib/theme";
+import { applyColorSchemePreference } from "@/lib/theme-preference";
 import { useOnboarding } from "@/lib/use-settings";
-import type { ScanResult } from "@/types/food";
-
-const HEADER_HIDE_OFFSET = 140;
+import type { HealthProfile, ScanResult } from "@/types/food";
 
 const EXAMPLES: Array<{ code: string; label: string }> = [
   { code: "3017620422003", label: "Nutella" },
   { code: "5449000000996", label: "Coca Cola" },
-  { code: "8000500310427", label: "Nutella Mini" },
-  { code: "3228857000852", label: "Kinder Bueno" },
 ];
-
-function applyTheme(mode: "light" | "dark" | "system") {
-  if (mode === "system") Appearance.setColorScheme(null);
-  else Appearance.setColorScheme(mode);
-}
 
 export default function ScanScreen() {
   const router = useRouter();
@@ -56,16 +48,9 @@ export default function ScanScreen() {
   const colorScheme = useColorScheme();
   const insets = useSafeAreaInsets();
   const { width: winW } = useWindowDimensions();
-  /** Avoid 0-width first frame; use window (not screen) so width matches the scroll view. */
-  const windowW = Dimensions.get("window").width;
-  const screenW = Math.max(winW || 0, windowW || 0, 360);
-  const headerHeight = React.useMemo(() => insets.top + 54, [insets.top]);
-  const padLeft = Math.max(insets.left, 12);
-  const padRight = Math.max(insets.right, 12);
-  const contentWidth = Math.max(1, screenW - padLeft - padRight);
-  const headerY = React.useRef(new Animated.Value(0)).current;
-  const lastScrollY = React.useRef(0);
-  const headerVisible = React.useRef(true);
+  const padLeft = Math.max(insets.left, 16);
+  const padRight = Math.max(insets.right, 16);
+  const contentWidth = Math.max(1, winW - padLeft - padRight);
   const {
     freeScansRemaining,
     isPro,
@@ -77,7 +62,7 @@ export default function ScanScreen() {
   React.useEffect(() => {
     getSettings().then((s) => {
       setNativeWindScheme(s.colorScheme);
-      applyTheme(s.colorScheme);
+      applyColorSchemePreference(s.colorScheme);
     });
   }, [setNativeWindScheme]);
 
@@ -89,46 +74,23 @@ export default function ScanScreen() {
   const [profileExists, setProfileExists] = React.useState<boolean | null>(
     null,
   );
+  const [profile, setProfile] = React.useState<HealthProfile | null>(null);
   const [hasScannedBefore, setHasScannedBefore] = React.useState<
     boolean | null
   >(null);
   const [busy, setBusy] = React.useState(false);
   const [busyLabel, setBusyLabel] = React.useState<string>("Analyzing…");
-  const setBarVisible = React.useCallback(
-    (visible: boolean) => {
-      if (visible === headerVisible.current) return;
-      headerVisible.current = visible;
-      Animated.timing(headerY, {
-        toValue: visible ? 0 : -HEADER_HIDE_OFFSET,
-        duration: 200,
-        useNativeDriver: true,
-      }).start();
-    },
-    [headerY],
-  );
-
-  const onScroll = React.useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const y = e.nativeEvent.contentOffset.y;
-      const dy = y - lastScrollY.current;
-      lastScrollY.current = y;
-      if (y <= 8) {
-        setBarVisible(true);
-        return;
-      }
-      if (dy > 6) setBarVisible(false);
-      else if (dy < -6) setBarVisible(true);
-    },
-    [setBarVisible],
-  );
+  const [recentScans, setRecentScans] = React.useState<ScanResult[]>([]);
 
   const load = React.useCallback(async () => {
     const [h, history] = await Promise.all([
       getHealthProfile(),
       getScanHistory(),
     ]);
+    setProfile(h);
     setProfileExists(!!h);
     setHasScannedBefore(history.length > 0);
+    setRecentScans(history.slice(0, 3));
   }, []);
 
   React.useEffect(() => {
@@ -143,14 +105,9 @@ export default function ScanScreen() {
     }, [load, refreshOnboarding, refreshSub]),
   );
 
-  const searchOptions = [
-    { label: "Scan barcode", href: "/scanner" as const, icon: ScanBarcode },
-    { label: "Scan food", href: "/photo" as const, icon: Camera },
-    { label: "Describe food", href: "/label" as const, icon: PenLine },
-    { label: "Search foods", href: "/search" as const, icon: List },
-  ] as const;
-
-  const onSearchOption = async (href: string) => {
+  const onSearchOption = async (
+    href: "/scanner" | "/photo" | "/label" | "/search",
+  ) => {
     if (href === "/search") {
       router.push(href);
       return;
@@ -160,7 +117,7 @@ export default function ScanScreen() {
       await showPaywall();
       return;
     }
-    router.push(href as "/scanner" | "/photo" | "/label" | "/search");
+    router.push(href);
   };
 
   const analyzeBarcode = async (barcode: string) => {
@@ -173,11 +130,34 @@ export default function ScanScreen() {
     setBusy(true);
     setBusyLabel("Analyzing product…");
     try {
-      const product = await getProductByBarcode(barcode);
-      if (!product) return;
-      const profile = await getHealthProfile();
-      setProfileExists(!!profile);
-      const analysis = analyzeProduct(profile, product);
+      let product = await getProductByBarcode(barcode);
+      if (!product) {
+        setBusyLabel("Searching online…");
+        product = await lookupProductOnline(`barcode ${barcode}`, barcode);
+      }
+      if (!product) {
+        Alert.alert(
+          "Product not in our database",
+          `Barcode ${barcode}. Search by name or describe the label.`,
+          [
+            {
+              text: "Search",
+              onPress: () =>
+                router.push({ pathname: "/search", params: { q: barcode } }),
+            },
+            {
+              text: "Describe",
+              onPress: () => router.push("/label"),
+            },
+            { text: "OK", style: "cancel" },
+          ],
+        );
+        return;
+      }
+      const analysisProfile = await getHealthProfile();
+      setProfile(analysisProfile);
+      setProfileExists(!!analysisProfile);
+      const analysis = analyzeProduct(analysisProfile, product);
       const result: ScanResult = {
         id: `${Date.now()}-${product.code}`,
         timestamp: Date.now(),
@@ -196,226 +176,267 @@ export default function ScanScreen() {
   };
 
   const isDark = colorScheme === "dark";
+  const { cardBg, border, textPrimary, textMuted } = useSurface(isDark);
   const pageBg = isDark ? THEME.darkBg : THEME.bgLight;
-  const textPrimary = isDark ? THEME.white : THEME.darkGrey;
-  const textMuted = isDark ? "#a1a1aa" : THEME.mutedGrey;
-  const heroIconBorder = isDark ? THEME.borderDark : THEME.borderLight;
-  const heroIconBg = isDark ? "rgba(34, 197, 94, 0.12)" : THEME.primaryLight;
+
   return (
     <View className="flex-1" style={{ backgroundColor: pageBg }}>
-      <Animated.View
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          zIndex: 20,
-          transform: [{ translateY: headerY }],
-        }}
-      >
-        <AppHeader subtitle="Eat smarter, live better" />
-      </Animated.View>
-
-      <ScrollView
-        style={{ flex: 1, backgroundColor: pageBg }}
-        contentContainerStyle={{
-          paddingTop: headerHeight,
-          paddingBottom: Math.max(insets.bottom, 12) + 16,
-          width: screenW,
-          flexGrow: 1,
-        }}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-      >
-        <View
-          style={{
-            width: screenW,
-            paddingLeft: padLeft,
-            paddingRight: padRight,
-            paddingTop: 24,
-            paddingBottom: 24,
-          }}
-        >
-          <View>
-            {!onboardingDone && (
-              <View className="mb-4">
-                <OnboardingChecklist
-                  onDismiss={dismissOnboarding}
-                  isDark={isDark}
-                />
-              </View>
-            )}
-
-            {/* Large central icon */}
-            <View
+      <AppHeader
+        title="FoodScan"
+        showBrandMark
+        rightAccessory={
+          !isPro ? (
+            <Pressable
+              onPress={() => showPaywall()}
+              accessibilityRole="button"
+              accessibilityLabel={`${freeScansRemaining} of ${FREE_DAILY_SCANS} free scans left today`}
               style={{
-                width: 100,
-                height: 100,
-                borderRadius: 16,
-                alignSelf: "center",
+                flexDirection: "row",
                 alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: heroIconBg,
-                borderWidth: 1,
-                borderColor: heroIconBorder,
+                gap: 5,
+                backgroundColor:
+                  freeScansRemaining <= 1
+                    ? "rgba(239,68,68,0.12)"
+                    : "rgba(34,197,94,0.12)",
+                paddingHorizontal: 10,
+                paddingVertical: 6,
+                borderRadius: 16,
+                marginRight: 4,
               }}
             >
-              <ScanBarcode size={48} color={THEME.primary} strokeWidth={2.5} />
-            </View>
-
-            <RNText
-              style={{
-                marginTop: 28,
-                color: textPrimary,
-                fontSize: 26,
-                fontWeight: "700",
-                textAlign: "center",
-              }}
-            >
-              Discover What's Inside
-            </RNText>
-            <Text
-              className="mt-2 text-center"
-              style={{
-                color: textMuted,
-                fontSize: 15,
-                lineHeight: 22,
-                alignSelf: "center",
-                paddingHorizontal: 4,
-              }}
-            >
-              Barcode, photo, description, or search — same health insights
-              everywhere.
-            </Text>
-
-            {!isPro && (
-              <Pressable
-                onPress={() => showPaywall()}
+              <Crown
+                size={13}
+                color={freeScansRemaining <= 1 ? "#ef4444" : THEME.primary}
+              />
+              <RNText
                 style={{
-                  marginTop: 16,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  alignSelf: "center",
-                  gap: 6,
-                  backgroundColor:
-                    freeScansRemaining <= 1
-                      ? "rgba(239,68,68,0.1)"
-                      : "rgba(34,197,94,0.1)",
-                  paddingHorizontal: 14,
-                  paddingVertical: 8,
-                  borderRadius: 20,
-                  borderWidth: 1,
-                  borderColor:
-                    freeScansRemaining <= 1
-                      ? "rgba(239,68,68,0.3)"
-                      : "rgba(34,197,94,0.3)",
+                  fontSize: 12,
+                  fontWeight: "700",
+                  color: freeScansRemaining <= 1 ? "#ef4444" : THEME.primary,
                 }}
               >
-                <Crown
-                  size={14}
-                  color={freeScansRemaining <= 1 ? "#ef4444" : THEME.primary}
-                />
-                <RNText
-                  style={{
-                    fontSize: 13,
-                    fontWeight: "600",
-                    color: freeScansRemaining <= 1 ? "#ef4444" : THEME.primary,
-                  }}
-                >
-                  {freeScansRemaining}/{FREE_DAILY_SCANS} free scans left today
-                </RNText>
-              </Pressable>
-            )}
-          </View>
+                {freeScansRemaining}/{FREE_DAILY_SCANS}
+              </RNText>
+            </Pressable>
+          ) : null
+        }
+      />
 
-          <View style={{ width: contentWidth, marginTop: 28 }}>
-            <RNText
-              style={{
-                color: textMuted,
-                fontSize: 13,
-                fontWeight: "600",
-                letterSpacing: 0.4,
-                textTransform: "uppercase",
-                textAlign: "center",
-                marginBottom: 14,
-                width: contentWidth,
-              }}
-            >
-              Add a food
-            </RNText>
-            <AddFoodDropdown
-              options={searchOptions}
-              onPick={(href) => void onSearchOption(href)}
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: pageBg,
+          paddingLeft: padLeft,
+          paddingRight: padRight,
+          paddingTop: 16,
+          paddingBottom: Math.max(insets.bottom, 12) + 12,
+        }}
+      >
+        {!onboardingDone && (
+          <View className="mb-4">
+            <OnboardingChecklist
+              onDismiss={dismissOnboarding}
               isDark={isDark}
-              width={contentWidth}
             />
           </View>
+        )}
 
-          {hasScannedBefore === false ? (
-            <View className="mt-8">
-              <Text
-                className="mb-3 text-center text-sm"
-                style={{ color: textMuted }}
+        <View style={{ marginBottom: 16 }}>
+          <RNText
+            style={{
+              color: textPrimary,
+              fontSize: 28,
+              fontWeight: "800",
+              letterSpacing: -0.5,
+            }}
+          >
+            What are you eating?
+          </RNText>
+          <RNText style={{ color: textMuted, fontSize: 15, marginTop: 4 }}>
+            Scan it to see how healthy it is for you
+          </RNText>
+        </View>
+
+        <AddFoodActions
+          onPick={(href) => void onSearchOption(href)}
+          isDark={isDark}
+          width={contentWidth}
+        />
+
+        {hasMealPlanGoals(profile) ? (
+          <Pressable
+            onPress={() => router.push("/meal-plan")}
+            accessibilityRole="button"
+            accessibilityLabel={`Your eat plan. Ideas for ${(profile?.goals ?? []).join(", ")}`}
+            style={{
+              marginTop: 14,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              paddingVertical: 12,
+              paddingHorizontal: 14,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: border,
+              backgroundColor: cardBg,
+            }}
+          >
+            <IconBadge icon={Salad} isDark={isDark} size={36} iconSize={18} />
+            <View style={{ flex: 1 }}>
+              <RNText
+                style={{
+                  color: textPrimary,
+                  fontSize: 15,
+                  fontWeight: "700",
+                }}
+                numberOfLines={1}
               >
-                Try these example barcodes:
-              </Text>
-              <View className="flex-row flex-wrap gap-3">
-                {EXAMPLES.map((e) => (
-                  <Button
-                    key={e.code}
-                    variant="outline"
-                    onPress={() => analyzeBarcode(e.code)}
-                    className="min-w-[45%] flex-1 rounded-2xl px-4 py-4"
+                Your eat plan
+              </RNText>
+              <RNText
+                style={{ color: textMuted, fontSize: 12, marginTop: 1 }}
+                numberOfLines={1}
+              >
+                Ideas for {(profile?.goals ?? []).slice(0, 2).join(", ")}
+                {(profile?.goals?.length ?? 0) > 2 ? "…" : ""}
+              </RNText>
+            </View>
+            <ChevronRight size={18} color={textMuted} />
+          </Pressable>
+        ) : null}
+
+        {recentScans.length > 0 ? (
+          <View style={{ flex: 1, marginTop: 20 }}>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 10,
+              }}
+            >
+              <RNText
+                style={{
+                  color: textPrimary,
+                  fontSize: 17,
+                  fontWeight: "700",
+                }}
+              >
+                Recent scans
+              </RNText>
+              <Pressable
+                onPress={() => router.push("/(tabs)/history")}
+                accessibilityRole="button"
+                accessibilityLabel="See all scan history"
+                hitSlop={8}
+              >
+                <RNText
+                  style={{
+                    color: THEME.primaryBright,
+                    fontSize: 14,
+                    fontWeight: "600",
+                  }}
+                >
+                  See all
+                </RNText>
+              </Pressable>
+            </View>
+            <View
+              style={{
+                borderRadius: 20,
+                borderWidth: 1,
+                borderColor: isDark ? "#243328" : THEME.borderLight,
+                backgroundColor: isDark ? "#121a14" : THEME.white,
+                overflow: "hidden",
+              }}
+            >
+              {recentScans.map((scan, i) => {
+                const score = scan.analysis?.overallScore;
+                return (
+                  <Pressable
+                    key={scan.id}
+                    onPress={() => router.push(`/results/${scan.id}`)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open result for ${getScanResultTitle(scan)}`}
                     style={{
-                      backgroundColor: isDark ? THEME.darkCard : THEME.white,
-                      borderColor: isDark
-                        ? THEME.borderDark
-                        : THEME.borderLight,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 12,
+                      paddingHorizontal: 14,
+                      paddingVertical: 13,
+                      borderTopWidth: i === 0 ? 0 : 1,
+                      borderTopColor: isDark ? "#1e2a22" : "#eef5f0",
                     }}
                   >
-                    <Text
-                      className="text-center font-semibold"
-                      style={{ color: textPrimary }}
-                    >
-                      {e.code}
-                    </Text>
-                    <Text
-                      className="mt-1 text-center text-xs"
-                      style={{ color: textMuted }}
-                    >
-                      {e.label}
-                    </Text>
-                  </Button>
-                ))}
-              </View>
+                    <View style={{ flex: 1 }}>
+                      <RNText
+                        style={{
+                          color: textPrimary,
+                          fontSize: 15,
+                          fontWeight: "600",
+                        }}
+                        numberOfLines={1}
+                      >
+                        {getScanResultTitle(scan)}
+                      </RNText>
+                      <RNText
+                        style={{
+                          color: textMuted,
+                          fontSize: 12,
+                          marginTop: 2,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {getScanResultSubtitle(scan)}
+                      </RNText>
+                    </View>
+                    {score != null ? (
+                      <ScoreBadge score={score} isDark={isDark} size={44} />
+                    ) : null}
+                  </Pressable>
+                );
+              })}
             </View>
-          ) : (
-            <Text
-              className="mt-8 text-center text-sm"
-              style={{ color: textMuted }}
-            >
-              Scan another product or tap an option above.
+          </View>
+        ) : hasScannedBefore === false ? (
+          <View className="mt-5 items-center">
+            <Text className="mb-2 text-sm" style={{ color: textMuted }}>
+              Try an example
             </Text>
-          )}
-        </View>
-      </ScrollView>
+            <View className="flex-row flex-wrap justify-center gap-2">
+              {EXAMPLES.map((e) => (
+                <Button
+                  key={e.code}
+                  variant="outline"
+                  onPress={() => analyzeBarcode(e.code)}
+                  accessibilityLabel={`Try example ${e.label}`}
+                  className="rounded-2xl px-4 py-2.5"
+                  style={{
+                    backgroundColor: isDark ? THEME.darkCard : THEME.white,
+                    borderColor: isDark ? THEME.borderDark : THEME.borderLight,
+                  }}
+                >
+                  <Text
+                    className="text-center font-semibold"
+                    style={{ color: textPrimary }}
+                  >
+                    {e.label}
+                  </Text>
+                </Button>
+              ))}
+            </View>
+          </View>
+        ) : null}
+      </View>
 
       {busy && (
         <View className="absolute inset-0 z-30 items-center justify-center bg-black/40">
-          <View
-            className="rounded-2xl px-6 py-5"
-            style={{
-              backgroundColor: isDark ? THEME.darkCard : THEME.cardLight,
-            }}
-          >
-            <ActivityIndicator />
-            <Text className="mt-2 text-center" style={{ color: textPrimary }}>
-              {busyLabel}
-            </Text>
+          <View style={{ width: "86%", maxWidth: 340 }}>
+            <SproutHeroLoader height={140} size={64} label={busyLabel} />
             {profileExists === false && (
               <Text
-                className="mt-1 text-center text-xs"
-                style={{ color: textMuted }}
+                className="mt-2 text-center text-xs"
+                style={{ color: THEME.white }}
               >
                 Generic advice shown until you create a profile.
               </Text>

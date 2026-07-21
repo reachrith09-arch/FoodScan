@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from "expo-modules-core";
 import { useRouter } from "expo-router";
 import {
+  ArrowLeft,
   Camera,
   ImageIcon,
   Plus,
@@ -11,7 +12,6 @@ import {
 } from "lucide-react-native";
 import * as React from "react";
 import {
-  ActivityIndicator,
   Image,
   Modal,
   Pressable,
@@ -22,6 +22,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AiThirdPartyConsentPanel } from "@/components/ai-third-party-consent-panel";
+import { SproutHeroLoader } from "@/components/sprout-hero-loader";
 import { Button } from "@/components/ui/button.native";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
@@ -45,6 +46,7 @@ import {
 import { productFromRecognizedIngredient } from "@/lib/recognized-ingredient-product";
 import { addToScanHistory, getHealthProfile } from "@/lib/storage";
 import { THEME } from "@/lib/theme";
+import { lockColorSchemeWhile } from "@/lib/theme-preference";
 import { resolveBase64ForVision } from "@/lib/vision-image";
 import type { ScanResult } from "@/types/food";
 
@@ -170,6 +172,11 @@ export default function PhotoScreen() {
     return () => clearInterval(t);
   }, [step]);
 
+  React.useEffect(() => {
+    const lock = lockColorSchemeWhile(visionConsentOpen);
+    return () => lock.dispose();
+  }, [visionConsentOpen]);
+
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
   const bgColor = isDark ? THEME.darkBg : THEME.bgLightTop;
@@ -242,31 +249,36 @@ export default function PhotoScreen() {
     }
   }, []);
 
-  const startAiAnalysis = React.useCallback(async () => {
-    if (!imageUri) return;
-    setStep("analyzing");
-    setError(null);
-    const resolved = await resolveBase64ForVision(
-      imageUri,
-      pendingPickerBase64,
-    );
-    if (!mountedRef.current) return;
-    const b64 = resolved.ok ? resolved.base64 : null;
-    setImageBase64(b64);
-    setFoods([]);
-    setDishSummary("");
-    setIsBlendedMeal(false);
-    if (!b64) {
-      setStep("preview");
-      setError(
-        resolved.reason === "heic"
-          ? "This photo is HEIC, which the AI cannot read. On iPhone: Settings → Camera → Formats → Most Compatible."
-          : "Could not read this image for analysis. Try Retake or another photo.",
-      );
-      return;
-    }
-    runRecognition(b64);
-  }, [imageUri, pendingPickerBase64, runRecognition]);
+  const startAiAnalysis = React.useCallback(
+    async (uriOverride?: string, pickerBase64Override?: string | null) => {
+      const uri = uriOverride ?? imageUri;
+      const pickerB64 =
+        pickerBase64Override !== undefined
+          ? pickerBase64Override
+          : pendingPickerBase64;
+      if (!uri) return;
+      setStep("analyzing");
+      setError(null);
+      const resolved = await resolveBase64ForVision(uri, pickerB64);
+      if (!mountedRef.current) return;
+      setFoods([]);
+      setDishSummary("");
+      setIsBlendedMeal(false);
+      if (!resolved.ok) {
+        setImageBase64(null);
+        setStep("preview");
+        setError(
+          resolved.reason === "heic"
+            ? "This photo is HEIC, which the AI cannot read. On iPhone: Settings → Camera → Formats → Most Compatible."
+            : "Could not read this image for analysis. Try Retake or another photo.",
+        );
+        return;
+      }
+      setImageBase64(resolved.base64);
+      runRecognition(resolved.base64);
+    },
+    [imageUri, pendingPickerBase64, runRecognition],
+  );
 
   // ── Image capture → preview (vision) or review (manual) ─────────────────────
 
@@ -278,9 +290,13 @@ export default function PhotoScreen() {
       setDishSummary("");
       setIsBlendedMeal(false);
       if (visionEnabled) {
-        setPendingPickerBase64(pickerBase64?.trim() || null);
+        const b64 = pickerBase64?.trim() || null;
+        setPendingPickerBase64(b64);
         setImageBase64(null);
+        // Show the photo while consent (if needed) resolves; analysis starts
+        // automatically instead of waiting for a manual submit.
         setStep("preview");
+        runAfterVisionConsent(() => void startAiAnalysis(uri, b64));
         return;
       }
       setPendingPickerBase64(null);
@@ -288,7 +304,7 @@ export default function PhotoScreen() {
       setStep("review");
       setFoods([{ id: `food-${Date.now()}`, name: "", portion: "1 serving" }]);
     },
-    [visionEnabled],
+    [visionEnabled, runAfterVisionConsent, startAiAnalysis],
   );
 
   const retakeFromPreview = React.useCallback(() => {
@@ -477,106 +493,230 @@ export default function PhotoScreen() {
 
   const renderCaptureStep = () => (
     <>
-      <View
-        style={[
-          styles.iconCircle,
-          {
-            backgroundColor: isDark
-              ? "rgba(34,197,94,0.2)"
-              : "rgba(22,128,61,0.15)",
-          },
-        ]}
+      <Text
+        style={{
+          color: THEME.mutedGrey,
+          fontSize: 14,
+          marginBottom: 14,
+        }}
       >
-        <UtensilsCrossed size={36} color={THEME.primary} strokeWidth={2} />
-      </View>
-      <Text style={[styles.heading, { color: textColor }]}>Scan your food</Text>
-      <Text style={[styles.subheading, { color: THEME.mutedGrey }]}>
-        Take a picture, submit it for AI analysis, then confirm the meal — add
-        or remove ingredients before your score.
+        Snap a photo and AI identifies the meal for you
       </Text>
 
-      {/* Primary: camera → preview → analyze → confirm */}
-      <Button
-        onPress={takePhoto}
-        disabled={capturing || loading}
-        style={[
-          styles.takePhotoButton,
-          THEME.shadowButton,
-          (capturing || loading) && { opacity: 0.7 },
-        ]}
-      >
-        {capturing ? (
-          <ActivityIndicator
-            color="#fff"
-            size="small"
-            style={{ marginRight: 10 }}
+      {/* Primary: camera → auto-analyze → confirm */}
+      {capturing ? (
+        <View style={{ marginBottom: 12 }}>
+          <SproutHeroLoader
+            height={140}
+            size={56}
+            label="Opening camera…"
           />
-        ) : (
-          <Camera size={22} color="#fff" style={{ marginRight: 10 }} />
-        )}
-        <Text style={styles.takePhotoLabel}>
-          {capturing ? "Opening camera…" : "Scan food"}
-        </Text>
-      </Button>
-
-      {/* Secondary: Choose from Library */}
+        </View>
+      ) : (
       <Pressable
-        onPress={pickImage}
-        disabled={capturing || loading}
-        style={({ pressed }) => [
-          styles.secondaryBtn,
-          {
-            borderColor,
-            opacity: capturing || loading ? 0.6 : pressed ? 0.8 : 1,
-          },
-        ]}
-      >
-        <ImageIcon size={20} color={THEME.primary} style={{ marginRight: 8 }} />
-        <Text style={{ color: THEME.primary, fontSize: 16, fontWeight: "500" }}>
-          Choose from library
-        </Text>
-      </Pressable>
-
-      {/* Tertiary: Search by name (no photo) */}
-      <Pressable
-        onPress={() => {
-          setError(null);
-          setImageUri(null);
-          setPendingPickerBase64(null);
-          setImageBase64(null);
-          setDishSummary("");
-          setFoods([{ id: `food-${Date.now()}`, name: "", portion: "" }]);
-          setStep("review");
+        onPress={takePhoto}
+        disabled={loading}
+        accessibilityRole="button"
+        accessibilityLabel="Scan food with the camera"
+        style={{
+          borderRadius: 24,
+          backgroundColor: THEME.primary,
+          padding: 18,
+          minHeight: 140,
+          justifyContent: "space-between",
+          overflow: "hidden",
+          shadowColor: THEME.primary,
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: isDark ? 0.4 : 0.3,
+          shadowRadius: 16,
+          elevation: 8,
+          opacity: loading ? 0.7 : 1,
+          marginBottom: 12,
         }}
-        style={({ pressed }) => [
-          styles.searchBtn,
-          { opacity: pressed ? 0.7 : 1 },
-        ]}
       >
-        <Search size={16} color={THEME.mutedGrey} style={{ marginRight: 6 }} />
-        <Text style={{ color: THEME.mutedGrey, fontSize: 14 }}>
-          Search by food name instead
-        </Text>
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            right: -40,
+            top: -40,
+            width: 160,
+            height: 160,
+            borderRadius: 80,
+            backgroundColor: "rgba(255,255,255,0.08)",
+          }}
+        />
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            right: 30,
+            bottom: -60,
+            width: 120,
+            height: 120,
+            borderRadius: 60,
+            backgroundColor: "rgba(255,255,255,0.06)",
+          }}
+        />
+        <View
+          style={{
+            width: 52,
+            height: 52,
+            borderRadius: 16,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: "rgba(255,255,255,0.18)",
+          }}
+        >
+          <Camera size={28} color={THEME.white} strokeWidth={2.3} />
+        </View>
+        <View>
+          <Text
+            style={{
+              color: THEME.white,
+              fontSize: 22,
+              fontWeight: "800",
+              letterSpacing: -0.4,
+            }}
+          >
+            Scan food
+          </Text>
+          <Text
+            style={{
+              color: "rgba(255,255,255,0.85)",
+              fontSize: 14,
+              marginTop: 3,
+            }}
+          >
+            Take a picture of your meal
+          </Text>
+        </View>
       </Pressable>
+      )}
+
+      <View style={{ flexDirection: "row", gap: 12 }}>
+        {/* Secondary: Choose from Library */}
+        <Pressable
+          onPress={pickImage}
+          disabled={capturing || loading}
+          accessibilityRole="button"
+          accessibilityLabel="Choose a photo from your library"
+          style={{
+            flex: 1,
+            borderRadius: 20,
+            borderWidth: 1,
+            borderColor: isDark ? "#243328" : THEME.borderLight,
+            backgroundColor: isDark ? "#121a14" : "#ffffff",
+            padding: 14,
+            minHeight: 112,
+            justifyContent: "space-between",
+            opacity: capturing || loading ? 0.6 : 1,
+          }}
+        >
+          <View
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 13,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: isDark
+                ? "rgba(34,197,94,0.16)"
+                : "rgba(21,128,61,0.1)",
+            }}
+          >
+            <ImageIcon
+              size={20}
+              color={THEME.primaryBright}
+              strokeWidth={2.2}
+            />
+          </View>
+          <View>
+            <Text
+              style={{ color: textColor, fontSize: 15, fontWeight: "700" }}
+              numberOfLines={1}
+            >
+              Library
+            </Text>
+            <Text
+              style={{ color: THEME.mutedGrey, fontSize: 11.5, marginTop: 2 }}
+              numberOfLines={1}
+            >
+              Pick an existing photo
+            </Text>
+          </View>
+        </Pressable>
+
+        {/* Tertiary: Search by name (no photo) */}
+        <Pressable
+          onPress={() => {
+            setError(null);
+            setImageUri(null);
+            setPendingPickerBase64(null);
+            setImageBase64(null);
+            setDishSummary("");
+            setFoods([{ id: `food-${Date.now()}`, name: "", portion: "" }]);
+            setStep("review");
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Search by food name instead"
+          style={{
+            flex: 1,
+            borderRadius: 20,
+            borderWidth: 1,
+            borderColor: isDark ? "#243328" : THEME.borderLight,
+            backgroundColor: isDark ? "#121a14" : "#ffffff",
+            padding: 14,
+            minHeight: 112,
+            justifyContent: "space-between",
+          }}
+        >
+          <View
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 13,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: isDark
+                ? "rgba(34,197,94,0.16)"
+                : "rgba(21,128,61,0.1)",
+            }}
+          >
+            <Search size={20} color={THEME.primaryBright} strokeWidth={2.2} />
+          </View>
+          <View>
+            <Text
+              style={{ color: textColor, fontSize: 15, fontWeight: "700" }}
+              numberOfLines={1}
+            >
+              Search
+            </Text>
+            <Text
+              style={{ color: THEME.mutedGrey, fontSize: 11.5, marginTop: 2 }}
+              numberOfLines={1}
+            >
+              Type the food name
+            </Text>
+          </View>
+        </Pressable>
+      </View>
 
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
     </>
   );
 
-  /** After pick: user submits when ready; then we decode + call vision. */
+  /** Fallback when auto-analysis was interrupted (consent declined or error). */
   const renderPreviewStep = () => (
     <>
-      <Text style={[styles.heading, { color: textColor, marginBottom: 8 }]}>
-        Your photo
-      </Text>
       <Text
         style={[
           styles.subheading,
           { color: THEME.mutedGrey, marginBottom: 16 },
         ]}
       >
-        Submit when you&apos;re happy with the shot. We&apos;ll match it to
-        typical meals like this, list ingredients, then you confirm or edit.
+        Analyze to identify the meal and its ingredients — you can edit them
+        before scoring.
       </Text>
       {imageUri ? (
         <View
@@ -595,19 +735,33 @@ export default function PhotoScreen() {
       {error ? (
         <Text style={[styles.errorText, { marginBottom: 12 }]}>{error}</Text>
       ) : null}
-      <Button
+      <Pressable
         onPress={() => runAfterVisionConsent(() => void startAiAnalysis())}
-        style={[styles.takePhotoButton, THEME.shadowButton]}
+        accessibilityRole="button"
+        accessibilityLabel="Analyze meal"
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: THEME.primary,
+          paddingVertical: 18,
+          paddingHorizontal: 24,
+          borderRadius: 16,
+          shadowColor: THEME.primary,
+          shadowOffset: { width: 0, height: 4 },
+          shadowOpacity: 0.25,
+          shadowRadius: 8,
+          elevation: 4,
+        }}
       >
         <UtensilsCrossed size={22} color="#fff" style={{ marginRight: 10 }} />
         <Text style={styles.takePhotoLabel}>Analyze meal</Text>
-      </Button>
+      </Pressable>
       <Pressable
         onPress={retakeFromPreview}
-        style={({ pressed }) => [
-          styles.secondaryBtn,
-          { borderColor, marginTop: 12, opacity: pressed ? 0.85 : 1 },
-        ]}
+        accessibilityRole="button"
+        accessibilityLabel="Retake or choose another photo"
+        style={[styles.retakeBtn, { borderColor }]}
       >
         <Camera size={18} color={THEME.primary} style={{ marginRight: 8 }} />
         <Text style={{ color: THEME.primary, fontSize: 16, fontWeight: "500" }}>
@@ -648,12 +802,12 @@ export default function PhotoScreen() {
               resizeMode="cover"
             />
             <View style={styles.analyzingPhotoOverlay}>
-              <ActivityIndicator color="#fff" size="large" />
+              <SproutHeroLoader height={110} size={64} />
             </View>
           </View>
         ) : (
-          <View style={[styles.analyzingPhotoPlaceholder, { borderColor }]}>
-            <ActivityIndicator color={THEME.primary} size="large" />
+          <View style={{ width: "100%", maxWidth: 340 }}>
+            <SproutHeroLoader height={140} size={64} />
           </View>
         )}
 
@@ -970,16 +1124,20 @@ export default function PhotoScreen() {
           />
         </View>
       )}
-      <ActivityIndicator
-        color={THEME.primary}
-        size="large"
-        style={{ marginTop: 24 }}
-      />
-      <Text style={[styles.recognizingLabel, { color: textColor }]}>
-        Computing health score…
-      </Text>
+      <View style={{ width: "100%", maxWidth: 340, marginTop: 20 }}>
+        <SproutHeroLoader
+          height={120}
+          size={56}
+          label="Computing health score…"
+        />
+      </View>
       <Text
-        style={{ color: THEME.mutedGrey, fontSize: 13, textAlign: "center" }}
+        style={{
+          color: THEME.mutedGrey,
+          fontSize: 13,
+          textAlign: "center",
+          marginTop: 12,
+        }}
       >
         Estimating from your ingredients · blending portions · analysing
         nutrition
@@ -1038,31 +1196,68 @@ export default function PhotoScreen() {
 
   return (
     <>
-      <ScrollView
-        style={[styles.container, { backgroundColor: bgColor }]}
-        contentContainerStyle={{
-          paddingTop: insets.top + 16,
-          paddingBottom: insets.bottom + 32,
-        }}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.content}>
-          {step === "capture" && renderCaptureStep()}
-          {step === "preview" && renderPreviewStep()}
-          {step === "review" && renderReviewStep()}
-          {step === "calculating" && renderCalculatingStep()}
-
-          {step !== "calculating" ? (
-            <Button
-              variant="ghost"
-              style={styles.cancelBtn}
+      <View style={[styles.container, { backgroundColor: bgColor }]}>
+        <View
+          style={{
+            paddingTop: 8,
+            paddingHorizontal: 12,
+            paddingBottom: 8,
+            borderBottomWidth: 1,
+            borderBottomColor: isDark ? THEME.borderDark : THEME.borderLight,
+            backgroundColor: isDark ? THEME.darkCard : THEME.cardLight,
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <Pressable
               onPress={() => router.back()}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              style={{
+                width: 40,
+                height: 40,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
             >
-              <Text style={{ color: THEME.mutedGrey }}>Cancel</Text>
-            </Button>
-          ) : null}
+              <ArrowLeft size={22} color={textColor} strokeWidth={2} />
+            </Pressable>
+            <Text
+              style={{
+                flex: 1,
+                marginLeft: 4,
+                fontSize: 18,
+                fontWeight: "700",
+                color: textColor,
+              }}
+              numberOfLines={1}
+            >
+              {step === "preview"
+                ? "Your photo"
+                : step === "review"
+                  ? "Confirm meal"
+                  : step === "calculating"
+                    ? "Scoring"
+                    : "Scan food"}
+            </Text>
+          </View>
         </View>
-      </ScrollView>
+
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{
+            paddingTop: 16,
+            paddingBottom: Math.max(insets.bottom, 16) + 16,
+          }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.content}>
+            {step === "capture" && renderCaptureStep()}
+            {step === "preview" && renderPreviewStep()}
+            {step === "review" && renderReviewStep()}
+            {step === "calculating" && renderCalculatingStep()}
+          </View>
+        </ScrollView>
+      </View>
       {visionConsentModal}
     </>
   );
@@ -1105,9 +1300,9 @@ const styles = StyleSheet.create({
   },
   analyzingPhotoOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.52)",
-    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.45)",
     justifyContent: "center",
+    paddingHorizontal: 16,
   },
   analyzingPhotoPlaceholder: {
     width: "100%",
@@ -1135,15 +1330,6 @@ const styles = StyleSheet.create({
   },
   analyzingCancel: { marginTop: 28 },
 
-  iconCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-    alignSelf: "center",
-  },
   heading: {
     fontSize: 22,
     fontWeight: "700",
@@ -1157,34 +1343,16 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
 
-  takePhotoButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: THEME.primary,
-    paddingVertical: 18,
-    paddingHorizontal: 24,
-    borderRadius: 14,
-    marginBottom: 12,
-  },
-  takePhotoLabel: { color: "#fff", fontSize: 17, fontWeight: "600" },
+  takePhotoLabel: { color: "#fff", fontSize: 17, fontWeight: "700" },
 
-  secondaryBtn: {
+  retakeBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 14,
     borderRadius: 12,
     borderWidth: 2,
-    marginBottom: 12,
-  },
-
-  searchBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-    marginTop: 4,
+    marginTop: 12,
   },
 
   photoPreview: {
@@ -1327,6 +1495,4 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     textAlign: "center",
   },
-
-  cancelBtn: { marginTop: 24, alignSelf: "center" },
 });

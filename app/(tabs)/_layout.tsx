@@ -1,18 +1,24 @@
-import { Activity, History, ScanBarcode, Settings, User } from "lucide-react-native";
+import {
+  Activity,
+  History,
+  ScanBarcode,
+  Settings,
+  User,
+} from "lucide-react-native";
 import * as React from "react";
 import { Tabs } from "expo-router";
 import { useColorScheme, View } from "react-native";
 import { HapticTab } from "@/components/haptic-tab";
 import { THEME } from "@/lib/theme";
-const ICON_SIZE = 22;
-const ACTIVE_CIRCLE_SIZE = 36;
+
+const ICON_SIZE = 20;
+const ACTIVE_CIRCLE_SIZE = 30;
 
 function TabIconWrapper({
   focused,
   children,
 }: {
   focused: boolean;
-  isDark: boolean;
   children: React.ReactNode;
 }) {
   if (!focused) return <>{children}</>;
@@ -35,8 +41,9 @@ function TabIconWrapper({
 export default function TabLayout() {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === "dark";
-  const iconActive = THEME.white;
   const iconInactive = isDark ? "#a1a1aa" : THEME.mutedGrey;
+  /** Active label uses brand green; focused icons use white inside the green circle. */
+  const labelActive = THEME.primaryBright;
 
   const screenOptions = React.useMemo(
     () => ({
@@ -53,11 +60,11 @@ export default function TabLayout() {
       tabBarButton: HapticTab,
       tabBarShowLabel: true,
       tabBarLabelStyle: { fontSize: 11 },
-      tabBarActiveTintColor: iconActive,
+      tabBarActiveTintColor: labelActive,
       tabBarInactiveTintColor: iconInactive,
       tabBarStyle: {
-        paddingTop: 10,
-        minHeight: 56,
+        paddingTop: 6,
+        minHeight: 58,
         elevation: 0,
         shadowOpacity: 0,
         borderTopWidth: 1,
@@ -65,7 +72,7 @@ export default function TabLayout() {
         backgroundColor: isDark ? THEME.darkBg : THEME.cardLight,
       },
     }),
-    [isDark, iconActive, iconInactive],
+    [isDark, labelActive, iconInactive],
   );
 
   return (
@@ -74,9 +81,12 @@ export default function TabLayout() {
         name="index"
         options={{
           title: "Scan",
-          tabBarIcon: ({ color, focused }) => (
-            <TabIconWrapper focused={focused} isDark={isDark}>
-              <ScanBarcode size={ICON_SIZE} color={color} />
+          tabBarIcon: ({ focused }) => (
+            <TabIconWrapper focused={focused}>
+              <ScanBarcode
+                size={ICON_SIZE}
+                color={focused ? THEME.white : iconInactive}
+              />
             </TabIconWrapper>
           ),
         }}
@@ -84,10 +94,13 @@ export default function TabLayout() {
       <Tabs.Screen
         name="today"
         options={{
-          title: "Today",
-          tabBarIcon: ({ color, focused }) => (
-            <TabIconWrapper focused={focused} isDark={isDark}>
-              <Activity size={ICON_SIZE} color={color} />
+          title: "Insights",
+          tabBarIcon: ({ focused }) => (
+            <TabIconWrapper focused={focused}>
+              <Activity
+                size={ICON_SIZE}
+                color={focused ? THEME.white : iconInactive}
+              />
             </TabIconWrapper>
           ),
         }}
@@ -96,9 +109,12 @@ export default function TabLayout() {
         name="history"
         options={{
           title: "History",
-          tabBarIcon: ({ color, focused }) => (
-            <TabIconWrapper focused={focused} isDark={isDark}>
-              <History size={ICON_SIZE} color={color} />
+          tabBarIcon: ({ focused }) => (
+            <TabIconWrapper focused={focused}>
+              <History
+                size={ICON_SIZE}
+                color={focused ? THEME.white : iconInactive}
+              />
             </TabIconWrapper>
           ),
         }}
@@ -107,9 +123,12 @@ export default function TabLayout() {
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color, focused }) => (
-            <TabIconWrapper focused={focused} isDark={isDark}>
-              <User size={ICON_SIZE} color={color} />
+          tabBarIcon: ({ focused }) => (
+            <TabIconWrapper focused={focused}>
+              <User
+                size={ICON_SIZE}
+                color={focused ? THEME.white : iconInactive}
+              />
             </TabIconWrapper>
           ),
         }}
@@ -118,9 +137,12 @@ export default function TabLayout() {
         name="settings"
         options={{
           title: "Settings",
-          tabBarIcon: ({ color, focused }) => (
-            <TabIconWrapper focused={focused} isDark={isDark}>
-              <Settings size={ICON_SIZE} color={color} />
+          tabBarIcon: ({ focused }) => (
+            <TabIconWrapper focused={focused}>
+              <Settings
+                size={ICON_SIZE}
+                color={focused ? THEME.white : iconInactive}
+              />
             </TabIconWrapper>
           ),
         }}

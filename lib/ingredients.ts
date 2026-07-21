@@ -2,6 +2,70 @@ import type { ProductResult } from "@/types/food";
 export { getIngredientDetail } from "@/data/ingredient-explanations";
 
 /**
+ * Standard label declarations that are vague but still real listed ingredients.
+ * Keep these; drop marketing compound phrases like "seasoning mix with chili flavor".
+ */
+function isAllowedFlavorLabel(segment: string): boolean {
+  const lower = segment.toLowerCase().replace(/\s+/g, " ").trim();
+  return /^(natural|artificial|nature\s*identical)?\s*(and\s+)?(flavou?rs?|flavou?rings?|aroma|aromen|ar[oô]mes?)\s*$/i.test(
+    lower,
+  );
+}
+
+/**
+ * Marketing / compound flavor-mixture phrases that are not exact ingredients.
+ * e.g. "Würzmischung Mit Chiligeschmack Und Limettengeschmack"
+ */
+export function isCompoundFlavorDescriptor(segment: string): boolean {
+  const s = segment.trim();
+  if (!s) return false;
+  if (isAllowedFlavorLabel(s)) return false;
+
+  const lower = s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const words = lower.split(" ").filter(Boolean);
+
+  // German: seasoning / spice mixtures and "...geschmack" descriptors
+  if (/\b(wurzmischung|gewurzmischung|gewurzmische|aromamischung)\b/.test(lower))
+    return true;
+  if (/\bmischung\b/.test(lower) && /\bgeschmack\b/.test(lower)) return true;
+  if (/\bmit\b/.test(lower) && /\bgeschmack\b/.test(lower)) return true;
+  if (/\bgeschmack\b/.test(lower) && words.length >= 3) return true;
+  if (/[a-z]+geschmack/.test(lower) && (/\bund\b|\bmit\b|\bmischung\b/.test(lower) || words.length >= 3))
+    return true;
+
+  // English: seasoning/spice mix/blend with flavor/taste
+  if (/\b(seasoning|spice|flavouring|flavoring)\s+(mix(ture)?|blend)\b/.test(lower))
+    return true;
+  if (
+    /\b(mix(ture)?|blend)\b/.test(lower) &&
+    /\b(flavor|flavour|taste|seasoning|spice)\b/.test(lower)
+  )
+    return true;
+  if (/\bwith\b/.test(lower) && /\b(flavor|flavour|taste)\b/.test(lower) && words.length >= 3)
+    return true;
+  if (
+    /\b(flavor|flavour|taste)\b/.test(lower) &&
+    /\b(and|&)\b/.test(lower) &&
+    words.length >= 4
+  )
+    return true;
+
+  // French / Spanish compound flavor phrases
+  if (/\bmelange\b/.test(lower) && /\b(gout|arome|epices?)\b/.test(lower))
+    return true;
+  if (/\bau gout\b/.test(lower) && words.length >= 3) return true;
+  if (/\bmezcla\b/.test(lower) && /\b(sabor|especias?)\b/.test(lower)) return true;
+  if (/\bcon sabor\b/.test(lower) && words.length >= 3) return true;
+
+  return false;
+}
+
+/**
  * Returns true if the segment is likely NOT a food ingredient (metadata, URL, certification text, etc.).
  * Used to filter parsed ingredients_text so only actual ingredients are shown.
  */
@@ -23,6 +87,9 @@ export function isLikelyNonIngredient(segment: string): boolean {
   // Dutch: "coffee and sugar traded in agreement" (trade/origin statement, not an ingredient list item)
   if (/\b(koffie|coffee|suiker|sugar)\s+(en|and)\s+.*\s+verhandeld/i.test(s)) return true;
   if (/verhandeld\s+in\s+(overeenstemming|overent)/i.test(s)) return true;
+
+  // Compound seasoning / flavor marketing phrases (not exact ingredients)
+  if (isCompoundFlavorDescriptor(s)) return true;
 
   // Only numbers/symbols
   if (/^[\d\s.%\-()]+$/i.test(s.replace(/\s/g, ""))) return true;
@@ -261,10 +328,16 @@ function normalizeForCompare(s: string): string {
 /**
  * Remove duplicates and redundant entries: keep the more specific ingredient when one
  * is a substring of another (e.g. keep "Instant coffee", drop "Coffee").
+ * Compares both raw and translated display forms so language variants collapse.
  */
 function deduplicateIngredients(raw: string[], display: string[]): { raw: string[]; display: string[] } {
   if (raw.length <= 1) return { raw, display };
-  const normalized = raw.map(normalizeForCompare);
+  const normalized = raw.map((r, i) => {
+    const fromRaw = normalizeForCompare(r);
+    const fromDisplay = normalizeForCompare(display[i] ?? "");
+    const translated = normalizeForCompare(translateIngredientToEnglishMulti(r));
+    return { fromRaw, fromDisplay, translated };
+  });
   const keep = new Set<number>();
 
   for (let i = 0; i < raw.length; i++) {
@@ -273,14 +346,28 @@ function deduplicateIngredients(raw: string[], display: string[]): { raw: string
     for (let j = 0; j < raw.length; j++) {
       if (i === j) continue;
       const nj = normalized[j];
-      if (ni === nj) {
+      const same =
+        ni.fromRaw === nj.fromRaw ||
+        ni.fromDisplay === nj.fromDisplay ||
+        ni.translated === nj.translated ||
+        ni.fromRaw === nj.translated ||
+        ni.translated === nj.fromRaw;
+      if (same) {
         if (j < i) isSubsumed = true;
         break;
       }
-      if (ni.length < nj.length && nj.includes(ni)) {
-        isSubsumed = true;
-        break;
+      const iKeys = [ni.fromRaw, ni.fromDisplay, ni.translated].filter(Boolean);
+      const jKeys = [nj.fromRaw, nj.fromDisplay, nj.translated].filter(Boolean);
+      for (const a of iKeys) {
+        for (const b of jKeys) {
+          if (a.length < b.length && b.includes(a)) {
+            isSubsumed = true;
+            break;
+          }
+        }
+        if (isSubsumed) break;
       }
+      if (isSubsumed) break;
     }
     if (!isSubsumed) keep.add(i);
   }
@@ -296,7 +383,7 @@ export function getDisplayIngredientsFromProduct(product: ProductResult): {
   raw: string[];
   display: string[];
 } {
-  // Prefer OFF taxonomy tags when available: they’re canonical and usually English-ish.
+  // Prefer OFF taxonomy tags when available: exact ingredients, not marketing phrases.
   const textSource = product.ingredients_text_en ?? product.ingredients_text ?? "";
   const fromText = parseIngredientsList(textSource || undefined);
   const tags = product.ingredients_tags?.filter(Boolean) ?? [];
@@ -308,8 +395,10 @@ export function getDisplayIngredientsFromProduct(product: ProductResult): {
           .filter((s) => !isLikelyNonIngredient(s))
           .filter((v, i, arr) => arr.indexOf(v) === i)
       : [];
-  const useTextFirst = fromText.length >= fromTags.length || fromTags.length === 0;
-  const raw = useTextFirst ? fromText : fromTags;
+
+  // Prefer OFF taxonomy tags when available: exact ingredients, not marketing phrases.
+  const raw = fromTags.length > 0 ? fromTags : fromText;
+
   const display = raw.map((r) =>
     toIngredientDisplayCase(translateIngredientToEnglishMulti(r)),
   );

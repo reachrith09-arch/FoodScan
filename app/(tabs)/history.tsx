@@ -1,405 +1,410 @@
 import { useFocusEffect } from "@react-navigation/native";
 import { useRouter } from "expo-router";
+import {
+  Activity,
+  Archive,
+  ChevronRight,
+  HeartPulse,
+  Lightbulb,
+  ScanBarcode,
+} from "lucide-react-native";
 import * as React from "react";
 import {
   ActivityIndicator,
-  Animated,
   FlatList,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
+  Image,
   Pressable,
-  TouchableOpacity,
+  Text as RNText,
   useColorScheme,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/app-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Text } from "@/components/ui/text";
-import { getWeeklyReportCard } from "@/lib/analytics";
+import { ScoreBadge } from "@/components/graphics/score-badge";
+import {
+  ActionTile,
+  GreenHero,
+  PageIntro,
+  SectionHeader,
+  SurfaceCard,
+  useSurface,
+} from "@/components/ui-surface";
+import { countScansLastNDays, countScansOnDay } from "@/lib/analytics";
 import { getScanResultSubtitle, getScanResultTitle } from "@/lib/scan-display";
 import { getScanHistory } from "@/lib/storage";
 import { THEME } from "@/lib/theme";
 import type { ScanResult } from "@/types/food";
 
-const HEADER_HIDE_OFFSET = 140;
+const LAST_SCANS_COUNT = 5;
 
-const statBoxDark = {
-  box: {
-    backgroundColor: "#1a1a1a",
-    borderWidth: 1,
-    borderLeftWidth: 3,
-    borderColor: "#525252",
-    borderLeftColor: THEME.primary,
-    borderRadius: 12,
-    padding: 14,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-};
-const statBoxLight = {
-  box: {
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderLeftWidth: 3,
-    borderColor: THEME.borderLight,
-    borderLeftColor: THEME.primary,
-    borderRadius: 12,
-    padding: 14,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-};
+function scanThumbUri(item: ScanResult): string | null {
+  return (
+    item.mealPhotoUri ||
+    item.product.image_small_url ||
+    item.product.image_url ||
+    null
+  );
+}
+
+function formatScanWhen(ts: number): string {
+  const d = new Date(ts);
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) {
+    return d.toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
+  return d.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+}
 
 export default function HistoryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === "dark";
-  const headerHeight = React.useMemo(() => insets.top + 54, [insets.top]);
-  const headerY = React.useRef(new Animated.Value(0)).current;
-  const lastScrollY = React.useRef(0);
-  const headerVisible = React.useRef(true);
+  const isDark = useColorScheme() === "dark";
+  const { pageBg, textPrimary, textMuted, divider, border, cardBg } =
+    useSurface(isDark);
 
   const [history, setHistory] = React.useState<ScanResult[]>([]);
   const [loading, setLoading] = React.useState(true);
-  const [weekly, setWeekly] = React.useState<Awaited<
-    ReturnType<typeof getWeeklyReportCard>
-  > | null>(null);
-
-  // Compute the actual Sun–Sat week range label
-  const weekRangeLabel = React.useMemo(() => {
-    const now = new Date();
-    const sun = new Date(now);
-    sun.setDate(now.getDate() - now.getDay());
-    sun.setHours(0, 0, 0, 0);
-    const sat = new Date(sun);
-    sat.setDate(sun.getDate() + 6);
-    const fmt = (d: Date) =>
-      d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    return `${fmt(sun)} – ${fmt(sat)}, ${sat.getFullYear()}`;
-  }, []);
-
-  const LAST_SCANS_COUNT = 5;
-
-  const setBarVisible = React.useCallback(
-    (visible: boolean) => {
-      if (visible === headerVisible.current) return;
-      headerVisible.current = visible;
-      Animated.timing(headerY, {
-        toValue: visible ? 0 : -HEADER_HIDE_OFFSET,
-        duration: 200,
-        useNativeDriver: true,
-      }).start();
-    },
-    [headerY],
-  );
-
-  const onScroll = React.useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const y = e.nativeEvent.contentOffset.y;
-      const dy = y - lastScrollY.current;
-      lastScrollY.current = y;
-      if (y <= 8) {
-        setBarVisible(true);
-        return;
-      }
-      if (dy > 6) setBarVisible(false);
-      else if (dy < -6) setBarVisible(true);
-    },
-    [setBarVisible],
-  );
+  const [allTimeCount, setAllTimeCount] = React.useState(0);
+  const [weekScanCount, setWeekScanCount] = React.useState(0);
+  const [todayScanCount, setTodayScanCount] = React.useState(0);
+  const [lastScan, setLastScan] = React.useState<ScanResult | null>(null);
 
   const load = React.useCallback(async (showSpinner = false) => {
     if (showSpinner) setLoading(true);
-    const [list, w] = await Promise.all([
-      getScanHistory(),
-      getWeeklyReportCard(),
-    ]);
+    const list = await getScanHistory();
     setHistory(list.slice(0, LAST_SCANS_COUNT));
-    setWeekly(w);
+    setAllTimeCount(list.length);
+    setWeekScanCount(countScansLastNDays(list, 7));
+    setTodayScanCount(countScansOnDay(list));
+    setLastScan(list[0] ?? null);
     setLoading(false);
   }, []);
 
   React.useEffect(() => {
-    load(true);
+    void load(true);
   }, [load]);
 
   useFocusEffect(
     React.useCallback(() => {
-      load(false);
+      void load(false);
     }, [load]),
   );
 
   if (loading) {
     return (
       <View
-        className="flex-1 items-center justify-center"
-        style={{ backgroundColor: isDark ? THEME.darkBg : THEME.bgLight }}
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: pageBg,
+        }}
       >
-        <ActivityIndicator
-          size="large"
-          color={isDark ? THEME.white : THEME.primary}
-        />
+        <ActivityIndicator size="large" color={THEME.primaryBright} />
       </View>
     );
   }
 
   return (
-    <View
-      className="flex-1"
-      style={{ backgroundColor: isDark ? THEME.darkBg : THEME.bgLight }}
-    >
-      <Animated.View
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          zIndex: 20,
-          transform: [{ translateY: headerY }],
-        }}
-      >
-        <AppHeader subtitle="Scan history, trends, and report cards" />
-      </Animated.View>
+    <View style={{ flex: 1, backgroundColor: pageBg }}>
+      <AppHeader title="History" showBrandMark={false} />
 
       <FlatList
         data={history}
         keyExtractor={(item) => item.id}
-        style={{ backgroundColor: isDark ? THEME.darkBg : THEME.bgLight }}
+        style={{ backgroundColor: pageBg }}
         contentContainerStyle={{
-          paddingHorizontal: 12,
-          paddingTop: headerHeight,
-          paddingBottom: insets.bottom + 24,
+          paddingHorizontal: 16,
+          paddingTop: 16,
+          paddingBottom: Math.max(insets.bottom, 12) + 20,
         }}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
         ListHeaderComponent={
           <View>
-            {weekly && (
-              <View className="pt-2">
-                <Card
-                  style={
-                    isDark
-                      ? {
-                          borderWidth: 1,
-                          borderColor: "#333",
-                          backgroundColor: "#0a0a0a",
-                          shadowColor: "#000",
-                          shadowOffset: { width: 0, height: 2 },
-                          shadowOpacity: 0.15,
-                          shadowRadius: 8,
-                          elevation: 3,
-                          borderRadius: 16,
-                        }
-                      : {
-                          shadowColor: "#000",
-                          shadowOffset: { width: 0, height: 2 },
-                          shadowOpacity: 0.06,
-                          shadowRadius: 8,
-                          elevation: 3,
-                        }
-                  }
+            <PageIntro
+              title="Your scan history"
+              subtitle="Recent foods and your full archive"
+              isDark={isDark}
+            />
+
+            <GreenHero
+              isDark={isDark}
+              icon={Archive}
+              style={{ marginBottom: 12 }}
+            >
+              <View>
+                <RNText
+                  style={{
+                    color: "rgba(255,255,255,0.85)",
+                    fontSize: 13,
+                    fontWeight: "600",
+                  }}
                 >
-                  <CardHeader>
-                    <CardTitle
-                      style={isDark ? { color: "#ffffff" } : undefined}
+                  All scans
+                </RNText>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "flex-end",
+                    justifyContent: "space-between",
+                    marginTop: 8,
+                  }}
+                >
+                  <View style={{ flex: 1, paddingRight: 12 }}>
+                    <RNText
+                      style={{
+                        color: THEME.white,
+                        fontSize: 22,
+                        fontWeight: "800",
+                        letterSpacing: -0.4,
+                      }}
                     >
-                      Weekly report card
-                    </CardTitle>
-                    <Text
-                      className="text-muted-foreground text-sm"
-                      style={isDark ? { color: "#a1a1aa" } : undefined}
+                      Total saved
+                    </RNText>
+                    <RNText
+                      style={{
+                        color: THEME.white,
+                        fontSize: 48,
+                        fontWeight: "800",
+                        letterSpacing: -1.5,
+                        lineHeight: 52,
+                        marginTop: 2,
+                      }}
                     >
-                      {weekRangeLabel}
-                    </Text>
-                  </CardHeader>
-                  <CardContent className="flex-row flex-wrap gap-3">
-                    <View style={isDark ? statBoxDark.box : statBoxLight.box}>
-                      <Text
-                        className="text-muted-foreground text-xs"
-                        style={isDark ? { color: "#a1a1aa" } : undefined}
+                      {allTimeCount}
+                    </RNText>
+                    {lastScan ? (
+                      <Pressable
+                        onPress={() => router.push(`/results/${lastScan.id}`)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Open last scan ${getScanResultTitle(lastScan)}`}
                       >
-                        Scans
-                      </Text>
-                      <Text
-                        className="font-semibold text-foreground text-lg"
-                        style={isDark ? { color: "#ffffff" } : undefined}
-                      >
-                        {weekly.totalScans}
-                      </Text>
-                    </View>
-                    <View style={isDark ? statBoxDark.box : statBoxLight.box}>
-                      <Text
-                        className="text-muted-foreground text-xs"
-                        style={isDark ? { color: "#a1a1aa" } : undefined}
-                      >
-                        Critical
-                      </Text>
-                      <Text
-                        className="font-semibold text-foreground text-lg"
-                        style={isDark ? { color: "#ffffff" } : undefined}
-                      >
-                        {weekly.totalCriticalAlerts}
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={() => router.push("/pattern-hints")}
-                      style={[
-                        isDark ? statBoxDark.box : statBoxLight.box,
-                        { borderLeftColor: THEME.primary },
-                      ]}
-                    >
-                      <Text
-                        className="text-muted-foreground text-xs"
-                        style={isDark ? { color: "#a1a1aa" } : undefined}
-                      >
-                        Patterns
-                      </Text>
-                      <Text
+                        <RNText
+                          style={{
+                            color: "rgba(255,255,255,0.9)",
+                            fontSize: 13,
+                            fontWeight: "600",
+                            marginTop: 4,
+                          }}
+                          numberOfLines={1}
+                        >
+                          Last: {getScanResultTitle(lastScan)} ·{" "}
+                          {formatScanWhen(lastScan.timestamp)}
+                        </RNText>
+                      </Pressable>
+                    ) : (
+                      <RNText
                         style={{
+                          color: "rgba(255,255,255,0.85)",
                           fontSize: 13,
                           fontWeight: "600",
-                          color: THEME.primary,
-                          marginTop: 2,
+                          marginTop: 4,
                         }}
                       >
-                        View hints →
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={() => router.push("/weekly-reactions")}
-                      style={[
-                        isDark ? statBoxDark.box : statBoxLight.box,
-                        {
-                          borderLeftColor: THEME.primary,
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: 6,
-                        },
-                      ]}
-                    >
-                      <Text
+                        No scans yet
+                      </RNText>
+                    )}
+                  </View>
+                  <View style={{ alignItems: "flex-end", gap: 8 }}>
+                    <View style={{ alignItems: "flex-end" }}>
+                      <RNText
                         style={{
-                          fontSize: 13,
-                          fontWeight: "600",
-                          color: THEME.primary,
+                          color: "rgba(255,255,255,0.8)",
+                          fontSize: 12,
                         }}
                       >
-                        Body reactions →
-                      </Text>
-                    </TouchableOpacity>
-                  </CardContent>
-                </Card>
+                        This week
+                      </RNText>
+                      <RNText
+                        style={{
+                          color: THEME.white,
+                          fontSize: 24,
+                          fontWeight: "800",
+                        }}
+                      >
+                        {weekScanCount}
+                      </RNText>
+                    </View>
+                    <View style={{ alignItems: "flex-end" }}>
+                      <RNText
+                        style={{
+                          color: "rgba(255,255,255,0.8)",
+                          fontSize: 12,
+                        }}
+                      >
+                        Today
+                      </RNText>
+                      <RNText
+                        style={{
+                          color: THEME.white,
+                          fontSize: 18,
+                          fontWeight: "700",
+                        }}
+                      >
+                        {todayScanCount}
+                      </RNText>
+                    </View>
+                  </View>
+                </View>
               </View>
-            )}
-            {weekly && (
-              <View className="pt-2 pb-1">
-                <Text
-                  className="text-muted-foreground text-sm"
-                  style={isDark ? { color: "#a1a1aa" } : undefined}
-                >
-                  This week: {weekly.totalScans} scans · avg score{" "}
-                  {weekly.avgOverallScore}
-                </Text>
-              </View>
-            )}
-            <View className="flex-row items-center gap-2 pt-2 pb-2">
-              <View
-                style={{
-                  backgroundColor: THEME.primary,
-                  paddingHorizontal: 10,
-                  paddingVertical: 4,
-                  borderRadius: 12,
-                }}
-              >
-                <Text className="font-semibold text-white text-xs">
-                  Last scanned
-                </Text>
-              </View>
-              <Text
-                className="text-muted-foreground text-sm"
-                style={isDark ? { color: "#a1a1aa" } : undefined}
-              >
-                Last 5 scans
-              </Text>
+            </GreenHero>
+
+            <View style={{ flexDirection: "row", gap: 12, marginBottom: 20 }}>
+              <ActionTile
+                label="Patterns"
+                sub="View hints"
+                icon={Lightbulb}
+                isDark={isDark}
+                onPress={() => router.push("/pattern-hints")}
+              />
+              <ActionTile
+                label="Reactions"
+                sub="Body signals"
+                icon={HeartPulse}
+                isDark={isDark}
+                onPress={() => router.push("/weekly-reactions")}
+              />
+              <ActionTile
+                label={`${weekScanCount}`}
+                sub="This week"
+                icon={Activity}
+                isDark={isDark}
+              />
             </View>
+
+            <SectionHeader title="Recent scans" isDark={isDark} />
+            <RNText
+              style={{
+                color: textMuted,
+                fontSize: 13,
+                marginTop: -6,
+                marginBottom: 10,
+              }}
+            >
+              Last {LAST_SCANS_COUNT}
+            </RNText>
           </View>
         }
-        renderItem={({ item }) => {
+        renderItem={({ item, index }) => {
+          const score = item.analysis?.overallScore;
+          const isFirst = index === 0;
+          const isLast = index === history.length - 1;
+          const thumb = scanThumbUri(item);
+
           return (
             <Pressable
               onPress={() => router.push(`/results/${item.id}`)}
-              style={[
-                {
-                  marginBottom: 8,
-                  borderRadius: 12,
-                  borderWidth: 1,
-                  paddingVertical: 12,
-                  paddingHorizontal: 14,
-                },
-                isDark
-                  ? { borderColor: "#333", backgroundColor: "#141414" }
-                  : { borderColor: "#e5e7eb", backgroundColor: "#fff" },
-                {
-                  shadowColor: "#000",
-                  shadowOffset: { width: 0, height: 1 },
-                  shadowOpacity: isDark ? 0.2 : 0.04,
-                  shadowRadius: 4,
-                  elevation: 2,
-                },
-              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${getScanResultTitle(item)}`}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+                backgroundColor: cardBg,
+                borderColor: border,
+                borderLeftWidth: 1,
+                borderRightWidth: 1,
+                borderTopWidth: isFirst ? 1 : 0,
+                borderBottomWidth: isLast ? 1 : 0,
+                borderTopLeftRadius: isFirst ? 20 : 0,
+                borderTopRightRadius: isFirst ? 20 : 0,
+                borderBottomLeftRadius: isLast ? 20 : 0,
+                borderBottomRightRadius: isLast ? 20 : 0,
+                borderTopColor: border,
+                borderBottomColor: border,
+              }}
             >
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text
-                  className="font-medium text-foreground"
-                  style={isDark ? { color: "#ffffff" } : undefined}
+              {index > 0 ? (
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: "absolute",
+                    left: 14,
+                    right: 14,
+                    top: 0,
+                    height: 1,
+                    backgroundColor: divider,
+                  }}
+                />
+              ) : null}
+              <View
+                style={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: 14,
+                  overflow: "hidden",
+                  backgroundColor: isDark
+                    ? "rgba(34,197,94,0.14)"
+                    : "rgba(21,128,61,0.1)",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                {thumb ? (
+                  <Image
+                    source={{ uri: thumb }}
+                    style={{ width: 48, height: 48 }}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <ScanBarcode
+                    size={22}
+                    color={THEME.primaryBright}
+                    strokeWidth={2.2}
+                  />
+                )}
+              </View>
+              <View style={{ flex: 1 }}>
+                <RNText
+                  style={{
+                    color: textPrimary,
+                    fontSize: 15,
+                    fontWeight: "600",
+                  }}
+                  numberOfLines={1}
                 >
                   {getScanResultTitle(item)}
-                </Text>
-                <Text
-                  className="text-muted-foreground text-sm"
-                  style={isDark ? { color: "#a1a1aa" } : undefined}
+                </RNText>
+                <RNText
+                  style={{ color: textMuted, fontSize: 12, marginTop: 2 }}
+                  numberOfLines={1}
                 >
                   {getScanResultSubtitle(item)}
-                </Text>
-                {item.analysis && (
-                  <Text
-                    className="mt-1 text-muted-foreground text-xs"
-                    style={isDark ? { color: "#a1a1aa" } : undefined}
-                  >
-                    Score: {item.analysis.overallScore} · UPF:{" "}
-                    {item.analysis.ultraProcessed.label.toUpperCase()}
-                  </Text>
-                )}
-                <Text
-                  className="mt-0.5 text-muted-foreground text-xs"
-                  style={isDark ? { color: "#a1a1aa" } : undefined}
-                >
+                  {" · "}
                   {new Date(item.timestamp).toLocaleDateString()}
-                  {item.mealType ? ` · ${item.mealType}` : ""}
-                </Text>
+                </RNText>
               </View>
+              {score != null ? (
+                <ScoreBadge score={score} isDark={isDark} size={46} />
+              ) : null}
+              <ChevronRight size={16} color={textMuted} />
             </Pressable>
           );
         }}
         ListEmptyComponent={
-          <View className="py-8">
-            <Text
-              className="text-center text-muted-foreground"
-              style={isDark ? { color: "#a1a1aa" } : undefined}
+          <SurfaceCard isDark={isDark} style={{ paddingVertical: 28 }}>
+            <RNText
+              style={{
+                color: textMuted,
+                fontSize: 14,
+                textAlign: "center",
+                lineHeight: 20,
+              }}
             >
               No scans yet. Scan a barcode or search to get started.
-            </Text>
-          </View>
+            </RNText>
+          </SurfaceCard>
         }
       />
     </View>

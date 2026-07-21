@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy &amp; security — FoodScan</title>
+    <meta
+      name="description"
+      content="How FoodScan uses the camera and photo library, what is sent to Supabase and optional AI backends, and how to think about keys and subscriptions."
+    />
+    <link rel="icon" href="images/icon.png" type="image/png" sizes="any" />
+    <link rel="stylesheet" href="./styles.css" />
+    <meta name="theme-color" content="#14532d" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="index.html">
+          <img src="images/icon.png" alt="" width="40" height="40" class="brand-img" decoding="async" />
+          <span>FoodScan</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="index.html">Home</a>
+          <a href="scanning.html">Scanning</a>
+          <a href="scores-insights.html">Scores</a>
+          <a href="assistant.html">Assistant</a>
+          <a href="privacy-security.html" class="nav-active" aria-current="page">Privacy</a>
+          <a href="faq.html">FAQ</a>
+          <a class="btn btn-primary" href="download.html">App Store</a>
+        </nav>
+      </div>
+    </header>
+
+    <header class="page-head">
+      <div class="wrap">
+        <h1>Privacy &amp; security</h1>
+        <p class="lede">
+          FoodScan is a client for services <strong>you</strong> configure—Supabase project, edge
+          functions, optional model providers, and (where used) subscription infrastructure. This
+          page describes typical data flows so you can align expectations with your deployment.
+        </p>
+      </div>
+    </header>
+
+    <article class="prose wrap">
+      <h2>On-device capture</h2>
+      <p>
+        The iOS app requests <strong>Camera</strong> and <strong>Photo Library</strong> access for
+        barcode scanning, label photos, and meal images. Images are processed for upload to your
+        backend when you initiate a scan or analysis—not continuously in the background without
+        user action.
+      </p>
+
+      <h2>What leaves the phone</h2>
+      <ul>
+        <li>
+          <strong>Product lookups:</strong> Barcodes and locale signals may be sent to your backend
+          or third-party product APIs to retrieve ingredient and nutrition data.
+        </li>
+        <li>
+          <strong>Meal vision:</strong> Image bytes or encoded payloads travel to your Edge Function
+          (or custom HTTPS endpoint) for interpretation—see <a href="scanning.html">Scanning</a>.
+        </li>
+        <li>
+          <strong>Assistant:</strong> Prompts and structured scan context go to your configured
+          assistant endpoint, which may call external LLMs if you wired them server-side.
+        </li>
+      </ul>
+
+      <h2>Secrets and keys</h2>
+      <p>
+        API keys for cloud vision and language models belong in <strong>server environment</strong>
+        (Supabase secrets, hosted function config), not in client <code>EXPO_PUBLIC_*</code> variables.
+        The public Supabase URL and anon key are expected client-side; service keys must never ship
+        in the app binary.
+      </p>
+
+      <h2>Subscriptions</h2>
+      <p>
+        If the app offers premium features, purchases may be processed through Apple’s In-App
+        Purchase system and a provider such as RevenueCat. Apple sees purchase transactions; the
+        analytics provider sees events you configure. Review their policies alongside your privacy
+        policy for end users.
+      </p>
+
+      <h2>Your responsibilities as a deployer</h2>
+      <p>
+        If you fork FoodScan for your own brand, publish an accurate privacy policy, list
+        subprocessors you enable, and provide a contact for data requests where regulations apply.
+        This marketing site cannot replace legal review.
+      </p>
+    </article>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <a class="brand" href="index.html">
+          <img src="images/icon.png" alt="" width="28" height="28" class="brand-img" decoding="async" />
+          <span>FoodScan</span>
+        </a>
+        <nav class="footer-nav" aria-label="Footer">
+          <a href="scanning.html">Scanning</a>
+          <a href="scores-insights.html">Scores</a>
+          <a href="assistant.html">Assistant</a>
+          <a href="privacy-security.html">Privacy</a>
+          <a href="faq.html">FAQ</a>
+          <a href="download.html">App Store</a>
+        </nav>
+        <p class="footer-meta">
+          © <span id="y"></span> FoodScan ·
+          <a href="https://github.com/reachrith09-arch/FoodScan" rel="noopener noreferrer">GitHub</a>
+        </p>
+      </div>
+    </footer>
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+    </script>
+  </body>
+</html>

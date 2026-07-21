@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FAQ — FoodScan</title>
+    <meta
+      name="description"
+      content="Answers about FoodScan on iOS: offline use, barcode accuracy, allergens, subscriptions, and interpreting uncertain scans."
+    />
+    <link rel="icon" href="images/icon.png" type="image/png" sizes="any" />
+    <link rel="stylesheet" href="./styles.css" />
+    <meta name="theme-color" content="#14532d" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="index.html">
+          <img src="images/icon.png" alt="" width="40" height="40" class="brand-img" decoding="async" />
+          <span>FoodScan</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="index.html">Home</a>
+          <a href="scanning.html">Scanning</a>
+          <a href="scores-insights.html">Scores</a>
+          <a href="assistant.html">Assistant</a>
+          <a href="privacy-security.html">Privacy</a>
+          <a href="faq.html" class="nav-active" aria-current="page">FAQ</a>
+          <a class="btn btn-primary" href="download.html">App Store</a>
+        </nav>
+      </div>
+    </header>
+
+    <header class="page-head">
+      <div class="wrap">
+        <h1>FAQ</h1>
+        <p class="lede">Straight answers about behavior, limits, and trust boundaries on iOS.</p>
+      </div>
+    </header>
+
+    <article class="prose wrap">
+      <h2>Platforms</h2>
+      <h3>Is FoodScan only on the App Store?</h3>
+      <p>
+        This product is distributed for <strong>iPhone and iPad on the Apple App Store</strong>. There
+        is no separate Android build marketed here; focus support and QA on iOS releases.
+      </p>
+
+      <h2>Scanning</h2>
+      <h3>Why did my barcode return nothing?</h3>
+      <p>
+        Either the database had no row for that GTIN yet, the code was damaged, or glare prevented a
+        read. Try another angle, manual entry if available, or photograph the ingredient panel
+        instead.
+      </p>
+
+      <h3>Why doesn’t meal recognition match what I ate?</h3>
+      <p>
+        Vision models infer from pixels. Mixed bowls, sauces, and hidden ingredients confuse
+        segmentation. Use the confirmation UI where present and treat low-confidence lines as
+        prompts to edit, not facts.
+      </p>
+
+      <h2>Health &amp; safety</h2>
+      <h3>Can I rely on FoodScan for allergen safety?</h3>
+      <p>
+        <strong>No.</strong> Always read the package allergen statement. The app may miss
+        cross-contact warnings or reformulations. Your epinephrine plan and clinician advice override
+        any in-app text.
+      </p>
+
+      <h3>Are scores medical advice?</h3>
+      <p>
+        No. They are heuristic summaries for self-education and comparison inside the app. See
+        <a href="scores-insights.html">Scores &amp; insights</a>.
+      </p>
+
+      <h2>Connectivity &amp; privacy</h2>
+      <h3>What works offline?</h3>
+      <p>
+        Cached history may be viewable; new lookups, meal analysis, and assistant chats generally need
+        network access. Expect graceful errors when offline.
+      </p>
+
+      <h3>Where are API keys stored?</h3>
+      <p>
+        Cloud AI keys belong on the server. See <a href="privacy-security.html">Privacy &amp;
+        security</a>.
+      </p>
+
+      <h2>Billing</h2>
+      <h3>How do subscriptions work?</h3>
+      <p>
+        Purchases typically run through Apple. Manage or cancel in iOS Settings → Apple ID →
+        Subscriptions. Exact tiers depend on the build you ship.
+      </p>
+    </article>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <a class="brand" href="index.html">
+          <img src="images/icon.png" alt="" width="28" height="28" class="brand-img" decoding="async" />
+          <span>FoodScan</span>
+        </a>
+        <nav class="footer-nav" aria-label="Footer">
+          <a href="scanning.html">Scanning</a>
+          <a href="scores-insights.html">Scores</a>
+          <a href="assistant.html">Assistant</a>
+          <a href="privacy-security.html">Privacy</a>
+          <a href="faq.html">FAQ</a>
+          <a href="download.html">App Store</a>
+        </nav>
+        <p class="footer-meta">
+          © <span id="y"></span> FoodScan ·
+          <a href="https://github.com/reachrith09-arch/FoodScan" rel="noopener noreferrer">GitHub</a>
+        </p>
+      </div>
+    </footer>
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+    </script>
+  </body>
+</html>
