@@ -4,6 +4,7 @@ import * as React from "react";
 import { Pressable, Text as RNText, useColorScheme, View } from "react-native";
 import { Text } from "@/components/ui/text";
 import { THEME } from "@/lib/theme";
+import { FONT } from "@/lib/typography";
 
 type AppHeaderProps = {
   /** Screen title shown in the header (defaults to FoodScan). */
@@ -41,9 +42,9 @@ export function AppHeader({
 }: AppHeaderProps) {
   const scheme = useColorScheme();
   const isDark = scheme === "dark";
-  const iconColor = isDark ? THEME.white : THEME.primary;
-  const subtitleColor = isDark ? "#a1a1aa" : THEME.mutedGrey;
-  const headerBg = isDark ? THEME.darkCard : THEME.cardLight;
+  const iconColor = isDark ? THEME.white : THEME.darkGrey;
+  const subtitleColor = isDark ? "#8e8e93" : THEME.mutedGrey;
+  const headerBg = isDark ? THEME.darkBg : THEME.bgLight;
   const titleColor = isDark ? THEME.white : THEME.darkGrey;
 
   const resolvedRightIcon = React.useMemo(() => {
@@ -66,13 +67,6 @@ export function AppHeader({
       style={{
         paddingTop: 4,
         backgroundColor: headerBg,
-        borderBottomWidth: 1,
-        borderBottomColor: isDark ? THEME.borderDark : THEME.borderLight,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: isDark ? 0 : 0.06,
-        shadowRadius: 2,
-        elevation: 1,
       }}
     >
       <View className="flex-row items-center px-4 pt-2 pb-3">
@@ -82,27 +76,38 @@ export function AppHeader({
             accessibilityRole="button"
             accessibilityLabel="Go back"
             className="mr-2 h-10 w-10 items-center justify-center"
-            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+            style={({ pressed }) => ({
+              opacity: pressed ? 0.7 : 1,
+              borderRadius: 20,
+              backgroundColor: isDark ? THEME.darkCard : THEME.white,
+              ...(!isDark ? THEME.shadowCard : null),
+            })}
           >
-            <ArrowLeft size={22} color={iconColor} strokeWidth={2} />
+            <ArrowLeft size={20} color={iconColor} strokeWidth={2} />
           </Pressable>
         ) : showBrandMark ? (
           <View
             style={{
               width: 40,
               height: 40,
-              borderRadius: 10,
+              borderRadius: 20,
               backgroundColor: THEME.primary,
               alignItems: "center",
               justifyContent: "center",
             }}
           >
-            <ScanBarcode size={22} color={THEME.white} strokeWidth={2.5} />
+            <ScanBarcode size={20} color={THEME.white} strokeWidth={2.2} />
           </View>
         ) : null}
         <View className={showBack || showBrandMark ? "ml-3 flex-1" : "flex-1"}>
           <RNText
-            style={{ fontSize: 20, fontWeight: "700", color: titleColor }}
+            style={{
+              fontSize: 20,
+              fontWeight: "700",
+              fontFamily: FONT.bold,
+              color: titleColor,
+              letterSpacing: -0.4,
+            }}
             numberOfLines={1}
           >
             {title}
@@ -126,7 +131,12 @@ export function AppHeader({
             accessibilityRole="button"
             accessibilityLabel={rightLabel}
             className="h-10 w-10 items-center justify-center"
-            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+            style={({ pressed }) => ({
+              opacity: pressed ? 0.7 : 1,
+              borderRadius: 20,
+              backgroundColor: isDark ? THEME.darkCard : THEME.white,
+              ...(!isDark ? THEME.shadowCard : null),
+            })}
           >
             {resolvedRightIcon}
           </Pressable>

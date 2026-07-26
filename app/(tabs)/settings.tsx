@@ -2,15 +2,15 @@ import { useFocusEffect } from "@react-navigation/native";
 import {
   Crown,
   Download,
-  Footprints,
   Info,
   LayoutGrid,
   Moon,
+  RefreshCw,
   Ruler,
   Shield,
   Sparkles,
+  Trash2,
   Type,
-  Watch,
 } from "lucide-react-native";
 import { useColorScheme as useNativeWindScheme } from "nativewind";
 import * as React from "react";
@@ -44,16 +44,14 @@ import {
   isCloudFoodAssistantAvailable,
   setAiThirdPartySharingConsent,
 } from "@/lib/ai-third-party-consent";
-import {
-  disableHealthSync,
-  enableHealthSync,
-  getHealthSyncStatus,
-  type HealthSyncStatus,
-  openHealthHubSettings,
-} from "@/lib/health-sync";
 import { isFoodRecognitionAvailable } from "@/lib/recognize-food";
 import { useSubscription } from "@/lib/revenuecat";
-import { exportUserData, getSettings, setSettings } from "@/lib/storage";
+import {
+  exportUserData,
+  getSettings,
+  resetUserData,
+  setSettings,
+} from "@/lib/storage";
 import { THEME } from "@/lib/theme";
 import { applyColorSchemePreference } from "@/lib/theme-preference";
 import {
@@ -65,7 +63,15 @@ import {
 import { refreshHomeWidget } from "@/lib/widget-data";
 
 export default function SettingsScreen() {
-  const { isPro, showPaywall } = useSubscription();
+  const {
+    isPro,
+    showPaywall,
+    restorePurchases,
+    purchasesAvailable,
+    resetPurchasesForTesting,
+  } = useSubscription();
+  const [restoringPurchases, setRestoringPurchases] = React.useState(false);
+  const [resettingPro, setResettingPro] = React.useState(false);
   const { setColorScheme: setNativeWindScheme } = useNativeWindScheme();
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
@@ -101,34 +107,10 @@ export default function SettingsScreen() {
   };
 
   const [aiSharingOn, setAiSharingOn] = React.useState<boolean | null>(null);
-  const [healthStatus, setHealthStatus] =
-    React.useState<HealthSyncStatus | null>(null);
-  const [healthBusy, setHealthBusy] = React.useState(false);
 
   const refreshAiConsent = React.useCallback(async () => {
     setAiSharingOn(await getAiThirdPartySharingConsent());
   }, []);
-
-  const refreshHealth = React.useCallback(async () => {
-    setHealthStatus(await getHealthSyncStatus());
-  }, []);
-
-  const connectHealth = React.useCallback(async () => {
-    setHealthBusy(true);
-    try {
-      const res = await enableHealthSync({ write: true, readSteps: true });
-      Alert.alert(res.ok ? "Connected" : "Couldn’t connect", res.message);
-      await refreshHealth();
-      await refreshHomeWidget();
-    } finally {
-      setHealthBusy(false);
-    }
-  }, [refreshHealth]);
-
-  const disconnectHealth = React.useCallback(async () => {
-    await disableHealthSync();
-    await refreshHealth();
-  }, [refreshHealth]);
 
   const setAiSharing = React.useCallback(
     async (on: boolean) => {
@@ -155,9 +137,8 @@ export default function SettingsScreen() {
         setDisplayUnits(s.units);
       });
       void refreshAiConsent();
-      void refreshHealth();
       void refreshHomeWidget();
-    }, [refreshAiConsent, refreshHealth]),
+    }, [refreshAiConsent]),
   );
 
   const setTheme = React.useCallback(
@@ -192,6 +173,56 @@ export default function SettingsScreen() {
     }
   };
 
+  const handleResetData = () => {
+    Alert.alert(
+      "Reset all data?",
+      "This permanently deletes your health profile, scan history, favorites, reactions, and caches on this device. Your Pro subscription is kept. This can’t be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Reset",
+          style: "destructive",
+          onPress: () => {
+            Alert.alert(
+              "Are you sure?",
+              "All local FoodScan data will be erased.",
+              [
+                { text: "Cancel", style: "cancel" },
+                {
+                  text: "Reset everything",
+                  style: "destructive",
+                  onPress: () => {
+                    void (async () => {
+                      try {
+                        await resetUserData();
+                        setTheme("system");
+                        setDisplaySize("medium");
+                        setFontSize("medium");
+                        setDisplayUnits("metric");
+                        setUnits("metric");
+                        setAiSharingOn(false);
+                        await refreshAiConsent();
+                        await refreshHomeWidget();
+                        Alert.alert("Data reset", "FoodScan data on this device has been cleared.");
+                      } catch (e) {
+                        Alert.alert(
+                          "Reset failed",
+                          e instanceof Error
+                            ? e.message
+                            : "Could not reset data.",
+                        );
+                      }
+                    })();
+                  },
+                },
+              ],
+            );
+          },
+        },
+      ],
+    );
+  };
+
   const aiFeaturesConfigured =
     isCloudFoodAssistantAvailable() || isFoodRecognitionAvailable();
 
@@ -221,7 +252,7 @@ export default function SettingsScreen() {
             onPress={() => showPaywall()}
             accessibilityRole="button"
             accessibilityLabel="Upgrade to FoodScan Pro"
-            style={{ marginBottom: 20 }}
+            style={{ marginBottom: 12 }}
           >
             <GreenHero isDark={isDark} icon={Crown} minHeight={132}>
               <View>
@@ -248,7 +279,7 @@ export default function SettingsScreen() {
             </GreenHero>
           </Pressable>
         ) : (
-          <SurfaceCard isDark={isDark} style={{ marginBottom: 20 }}>
+          <SurfaceCard isDark={isDark} style={{ marginBottom: 12 }}>
             <View
               style={{
                 flexDirection: "row",
@@ -276,6 +307,93 @@ export default function SettingsScreen() {
             </View>
           </SurfaceCard>
         )}
+
+        <SurfaceCard isDark={isDark} style={{ marginBottom: 20, gap: 14 }}>
+          <SettingRow
+            icon={RefreshCw}
+            title="Restore purchases"
+            subtitle={
+              purchasesAvailable
+                ? "Already subscribed? Restore Pro on this device"
+                : "Purchases unavailable in this build"
+            }
+            isDark={isDark}
+            textPrimary={textPrimary}
+            textMuted={textMuted}
+          />
+          <Pressable
+            onPress={() => {
+              if (restoringPurchases) return;
+              setRestoringPurchases(true);
+              void restorePurchases().finally(() =>
+                setRestoringPurchases(false),
+              );
+            }}
+            disabled={restoringPurchases || !purchasesAvailable}
+            accessibilityRole="button"
+            accessibilityLabel="Restore purchases"
+            style={{
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: border,
+              backgroundColor: inputBg,
+              paddingVertical: 14,
+              alignItems: "center",
+              opacity: restoringPurchases || !purchasesAvailable ? 0.6 : 1,
+            }}
+          >
+            <RNText
+              style={{
+                color: textPrimary,
+                fontSize: 15,
+                fontWeight: "700",
+              }}
+            >
+              {restoringPurchases ? "Restoring…" : "Restore purchases"}
+            </RNText>
+          </Pressable>
+          {__DEV__ ? (
+            <Pressable
+              onPress={() => {
+                if (resettingPro) return;
+                setResettingPro(true);
+                void (async () => {
+                  try {
+                    await resetPurchasesForTesting();
+                    Alert.alert(
+                      "Pro cleared",
+                      "Local Pro unlock removed for testing. Reload if it comes back — keep DEV_UNLOCK_PRO=0.",
+                    );
+                  } finally {
+                    setResettingPro(false);
+                  }
+                })();
+              }}
+              disabled={resettingPro}
+              accessibilityRole="button"
+              accessibilityLabel="Clear Pro for testing"
+              style={{
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: border,
+                backgroundColor: inputBg,
+                paddingVertical: 14,
+                alignItems: "center",
+                opacity: resettingPro ? 0.6 : 1,
+              }}
+            >
+              <RNText
+                style={{
+                  color: textPrimary,
+                  fontSize: 15,
+                  fontWeight: "700",
+                }}
+              >
+                {resettingPro ? "Clearing…" : "Clear Pro for testing"}
+              </RNText>
+            </Pressable>
+          ) : null}
+        </SurfaceCard>
 
         <SectionHeader title="Display" isDark={isDark} />
 
@@ -365,118 +483,16 @@ export default function SettingsScreen() {
           />
         </SurfaceCard>
 
-        <SectionHeader title="Wearables & widget" isDark={isDark} />
+        <SectionHeader title="Home screen widget" isDark={isDark} />
 
         <SurfaceCard isDark={isDark} style={{ marginBottom: 12, gap: 14 }}>
-          <SettingRow
-            icon={Watch}
-            title={
-              Platform.OS === "ios"
-                ? "Apple Health / Apple Watch"
-                : "Health Connect / Fitbit"
-            }
-            subtitle={
-              healthStatus?.message ??
-              (Platform.OS === "ios"
-                ? "Sync scans to Health. Link Fitbit in the Health app."
-                : "Sync scans via Health Connect. Link Fitbit or Wear OS there.")
-            }
-            isDark={isDark}
-            textPrimary={textPrimary}
-            textMuted={textMuted}
-          />
-
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 16,
-              minHeight: 48,
-              paddingHorizontal: 14,
-              paddingVertical: 10,
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: border,
-              backgroundColor: inputBg,
-            }}
-          >
-            <View style={{ flex: 1 }}>
-              <RNText
-                style={{
-                  color: textPrimary,
-                  fontSize: 15,
-                  fontWeight: "600",
-                }}
-              >
-                Sync nutrition
-              </RNText>
-              <RNText style={{ color: textMuted, fontSize: 12, marginTop: 2 }}>
-                {healthStatus?.writeEnabled
-                  ? "On — scans write estimated calories"
-                  : "Off"}
-              </RNText>
-            </View>
-            <Switch
-              accessibilityLabel="Sync nutrition to health apps"
-              value={!!healthStatus?.writeEnabled}
-              disabled={healthBusy || !healthStatus?.nativeReady}
-              onValueChange={(on) => {
-                if (on) void connectHealth();
-                else void disconnectHealth();
-              }}
-              trackColor={{
-                false: isDark ? "#3f3f46" : "#d4d4d8",
-                true: THEME.primary,
-              }}
-              thumbColor={isDark ? "#fafafa" : "#ffffff"}
-              ios_backgroundColor={isDark ? "#3f3f46" : "#d4d4d8"}
-            />
-          </View>
-
-          <Pressable
-            onPress={() => void openHealthHubSettings()}
-            accessibilityRole="button"
-            accessibilityLabel="Open health hub settings for Fitbit and watch"
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 12,
-              paddingHorizontal: 14,
-              paddingVertical: 12,
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: border,
-              backgroundColor: inputBg,
-            }}
-          >
-            <IconBadge
-              icon={Footprints}
-              isDark={isDark}
-              size={36}
-              iconSize={18}
-            />
-            <View style={{ flex: 1 }}>
-              <RNText
-                style={{ color: textPrimary, fontSize: 14, fontWeight: "700" }}
-              >
-                Link Fitbit / watch
-              </RNText>
-              <RNText style={{ color: textMuted, fontSize: 12, marginTop: 2 }}>
-                {Platform.OS === "ios"
-                  ? "Open Apple Health → Sharing to connect Fitbit or Watch"
-                  : "Open Health Connect to link Fitbit or Wear OS"}
-              </RNText>
-            </View>
-          </Pressable>
-
           {Platform.OS === "ios" ? (
             <Pressable
               onPress={() => {
                 void refreshHomeWidget();
                 Alert.alert(
                   "Widget not in the list?",
-                  "FoodScan only appears in Search Widgets after a native rebuild that includes the widget extension.\n\n1. Quit Expo Go if you're using it — widgets need a Dev Client / TestFlight / App Store build.\n2. On your Mac run: pnpm ios\n3. Open the newly installed FoodScan once.\n4. Long-press Home Screen → + → search FoodScan → Nutrition at a Glance.\n\nAlso works on Lock Screen customization.",
+                  "FoodScan widgets need a native rebuild.\n\nOne widget — resize to switch:\n• Small — Score + Scan (opens camera)\n• Medium — Protein / Fiber / Veggies (Insights)\n• Large — Next meal tip + Scan\n\n1. Quit Expo Go — widgets need a Dev Client / TestFlight / App Store build.\n2. On your Mac run: pnpm ios\n3. Open FoodScan once.\n4. Long-press Home Screen → + → search FoodScan → add → resize.\n\nAlso works on Lock Screen customization.",
                 );
               }}
               accessibilityRole="button"
@@ -512,7 +528,7 @@ export default function SettingsScreen() {
                 <RNText
                   style={{ color: textMuted, fontSize: 12, marginTop: 2 }}
                 >
-                  Needs native rebuild (pnpm ios) — then search FoodScan
+                  Resize: Score+Scan · Goals · Coach (pnpm ios)
                 </RNText>
               </View>
             </Pressable>
@@ -534,18 +550,10 @@ export default function SettingsScreen() {
               </RNText>
               <RNText style={{ color: textMuted, fontSize: 12, marginTop: 4 }}>
                 iOS home widget ships with this build. Android widgets need a
-                follow-up native module — wearables already sync through Health
-                Connect.
+                follow-up native module.
               </RNText>
             </View>
           )}
-
-          {!healthStatus?.nativeReady ? (
-            <RNText style={{ color: textMuted, fontSize: 12, lineHeight: 17 }}>
-              Rebuild the native app (`pnpm ios` / `pnpm android`) once so
-              Health and the widget extension are linked.
-            </RNText>
-          ) : null}
         </SurfaceCard>
 
         <SectionHeader title="AI & privacy" isDark={isDark} />
@@ -555,7 +563,7 @@ export default function SettingsScreen() {
             <SettingRow
               icon={Sparkles}
               title="Third-party AI"
-              subtitle="Sprout, meal photo, and label OCR may use OpenAI when sharing is on"
+              subtitle="Sprout, meal photo, label OCR, and receipt OCR may use OpenAI when sharing is on"
               isDark={isDark}
               textPrimary={textPrimary}
               textMuted={textMuted}
@@ -682,6 +690,40 @@ export default function SettingsScreen() {
               }}
             >
               Export my data
+            </RNText>
+          </Pressable>
+        </SurfaceCard>
+
+        <SurfaceCard isDark={isDark} style={{ marginBottom: 12, gap: 14 }}>
+          <SettingRow
+            icon={Trash2}
+            title="Reset data"
+            subtitle="Delete profile, scans, favorites, and caches on this device"
+            isDark={isDark}
+            textPrimary={textPrimary}
+            textMuted={textMuted}
+          />
+          <Pressable
+            onPress={handleResetData}
+            accessibilityRole="button"
+            accessibilityLabel="Reset all FoodScan data"
+            style={{
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: isDark ? "#7f1d1d" : "#fecaca",
+              backgroundColor: isDark ? "rgba(239,68,68,0.12)" : "#fef2f2",
+              paddingVertical: 14,
+              alignItems: "center",
+            }}
+          >
+            <RNText
+              style={{
+                color: "#ef4444",
+                fontSize: 15,
+                fontWeight: "700",
+              }}
+            >
+              Reset all data
             </RNText>
           </Pressable>
         </SurfaceCard>

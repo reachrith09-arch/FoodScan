@@ -2,6 +2,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 import { Pressable } from "react-native";
 import { Text, TextClassContext } from "@/components/ui/text";
+import { THEME } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
@@ -9,21 +10,24 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "rounded-xl bg-primary web:hover:opacity-90 active:opacity-90",
+        default:
+          "rounded-2xl bg-primary web:hover:opacity-90 active:opacity-90",
         pill: "rounded-full bg-primary web:hover:opacity-90 active:opacity-90",
-        destructive: "rounded-xl bg-destructive web:hover:opacity-90 active:opacity-90",
+        destructive:
+          "rounded-2xl bg-destructive web:hover:opacity-90 active:opacity-90",
         outline:
-          "rounded-xl border border-border web:hover:bg-accent web:hover:text-accent-foreground active:bg-accent",
-        secondary: "rounded-xl bg-secondary web:hover:opacity-80 active:opacity-80",
+          "rounded-2xl border border-border web:hover:bg-accent web:hover:text-accent-foreground active:bg-accent",
+        secondary:
+          "rounded-2xl bg-secondary web:hover:opacity-80 active:opacity-80",
         ghost:
-          "rounded-xl web:hover:bg-accent web:hover:text-accent-foreground active:bg-accent",
+          "rounded-2xl web:hover:bg-accent web:hover:text-accent-foreground active:bg-accent",
         link: "web:underline-offset-4 web:hover:underline web:focus:underline",
       },
       size: {
         default: "h-10 px-4 py-2 native:h-12 native:px-5 native:py-3",
-        sm: "h-9 rounded-xl px-3",
+        sm: "h-9 rounded-2xl px-3",
         lg: "h-11 rounded-2xl px-8 native:h-14 native:min-h-[52px]",
-        icon: "h-10 w-10 rounded-xl",
+        icon: "h-10 w-10 rounded-full",
       },
     },
     defaultVariants: {
@@ -89,7 +93,11 @@ function Button({
         ref={ref}
         role="button"
         style={({ pressed }) => [
-          pressed && !props.disabled && { opacity: 0.9 },
+          (variant === "default" || variant === "pill") && {
+            backgroundColor: THEME.primary,
+            ...THEME.shadowButton,
+          },
+          pressed && !props.disabled && { opacity: 0.88 },
           typeof style === "function" ? (style as any)({ pressed }) : style,
         ].filter(Boolean)}
         {...props}

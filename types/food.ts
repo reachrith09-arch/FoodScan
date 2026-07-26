@@ -106,7 +106,7 @@ export type RiskSeverity = "critical" | "warning" | "info" | "good";
 /**
  * Source of the scan/analysis.
  */
-export type ScanSource = "barcode" | "photo" | "search" | "label";
+export type ScanSource = "barcode" | "photo" | "search" | "label" | "receipt";
 
 /**
  * Single health risk or insight.

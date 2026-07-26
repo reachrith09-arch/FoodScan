@@ -35,7 +35,7 @@ dishSummary (required):
 
 items (required): array of 6–18 objects (up to ${MAX_COMPONENTS} if needed). Each object:
 - "name": specific component (e.g. "penne pasta", "tomato marinara sauce", "grated parmesan", "fresh basil", "olive oil", "garlic" — NEVER one vague row for the whole plate).
-- "isDrink": boolean — true for beverages; true for sauces/dressings as liquid components.
+- "isDrink": boolean — true ONLY for beverages people drink (water, juice, soda, coffee, tea, milk, smoothie, beer, wine, etc.). false for sauces, oils, dressings, soups, broths, and all solid/food components.
 - "confidence": 0–100 — higher when clearly visible; ~45–72 for ingredients inferred only from typical recipes.
 - "portionRatio": 0.0–1.0 — must sum to 1.0 across all items.
 - "isBlended": true only for inseparable blends (smoothie, pureed soup). Pasta + sauce: false per component.
@@ -48,6 +48,7 @@ Rules:
 - Many specific rows; no single "pasta dish" catch-all.
 - If unclear, still give best dishSummary and reasonable components with moderate confidence.
 - portionRatios sum to 1.0.
+- Never set isDrink true for sauce, oil, dressing, gravy, pesto, or similar cooking liquids.
 
 Output must be valid JSON with keys dishSummary (string) and items (array).`;
 
@@ -62,19 +63,41 @@ function json(data: unknown, init: ResponseInit = {}) {
   });
 }
 
+/** Sauces/oils are not beverages — keep in sync with lib/meal-score coerceIsDrink. */
+function coerceIsDrink(name: string, modelIsDrink: boolean): boolean {
+  if (
+    /\b(sauce|dressing|oil|mayo|mayonnaise|ketchup|mustard|gravy|pesto|salsa|chutney|paste|marinade|vinaigrette|aioli|relish|butter|ghee|vinegar|syrup|honey|broth|stock|soup|heavy cream|sour cream|whipped cream|cream cheese)\b/i.test(
+      name,
+    )
+  ) {
+    return false;
+  }
+  if (
+    /\b(juice|milk|water|soda|cola|coffee|tea|latte|cappuccino|espresso|smoothie|shake|beer|wine|cocktail|lemonade|drink|beverage|kombucha|kefir)\b/i.test(
+      name,
+    )
+  ) {
+    return true;
+  }
+  return modelIsDrink;
+}
+
 function normalizeFoods(raw: unknown[]): RecognizedFood[] {
   const foods = raw
     .filter(
       (f): f is Record<string, unknown> =>
         f != null && typeof f === "object" && typeof (f as Record<string, unknown>).name === "string",
     )
-    .map((f) => ({
-      name: String(f.name).trim(),
-      isDrink: Boolean(f.isDrink),
-      confidence: Math.min(100, Math.max(0, Math.round(Number(f.confidence) || 70))),
-      portionRatio: Math.min(1, Math.max(0, Number(f.portionRatio) || 1)),
-      isBlended: Boolean(f.isBlended),
-    }))
+    .map((f) => {
+      const name = String(f.name).trim();
+      return {
+        name,
+        isDrink: coerceIsDrink(name, Boolean(f.isDrink)),
+        confidence: Math.min(100, Math.max(0, Math.round(Number(f.confidence) || 70))),
+        portionRatio: Math.min(1, Math.max(0, Number(f.portionRatio) || 1)),
+        isBlended: Boolean(f.isBlended),
+      };
+    })
     .filter((f) => f.name.length > 0);
 
   const confident = foods.filter((f) => f.confidence >= 40);

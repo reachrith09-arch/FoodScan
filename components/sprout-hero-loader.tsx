@@ -41,11 +41,10 @@ export function SproutHeroLoader({
   };
 
   const pad = 10;
-  const disc = size + 14;
 
   React.useEffect(() => {
     if (trackW <= 0) return;
-    const travel = Math.max(0, trackW - disc - pad * 2);
+    const travel = Math.max(0, trackW - size - pad * 2);
     x.value = 0;
     y.value = 0;
     x.value = withRepeat(
@@ -76,13 +75,13 @@ export function SproutHeroLoader({
       -1,
       false,
     );
-  }, [trackW, disc, pad, x, y]);
+  }, [trackW, size, pad, x, y]);
 
   const sproutStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: x.value }, { translateY: y.value }],
   }));
 
-  const sproutTop = label ? Math.max(8, height * 0.12) : (height - disc) / 2;
+  const sproutTop = label ? Math.max(8, height * 0.12) : (height - size) / 2;
 
   return (
     <View style={{ width: "100%" }}>
@@ -127,19 +126,14 @@ export function SproutHeroLoader({
           </>
         ) : null}
 
-        {/* Light disc so Sprout reads like in chat (not mint-on-green) */}
         <Animated.View
           style={[
             {
               position: "absolute",
               left: pad,
               top: sproutTop,
-              width: disc,
-              height: disc,
-              borderRadius: disc / 2,
-              backgroundColor: onGreen
-                ? "rgba(255,255,255,0.95)"
-                : "rgba(255,255,255,0.9)",
+              width: size,
+              height: size,
               alignItems: "center",
               justifyContent: "center",
             },

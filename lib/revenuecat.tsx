@@ -17,6 +17,11 @@ import Purchases, {
 import RevenueCatUI, { PAYWALL_RESULT } from "react-native-purchases-ui";
 import Constants from "expo-constants";
 import { env } from "@/env";
+import {
+  consumeBonusAssistantChat,
+  getBonusAssistantChats,
+  subscribeBonusAssistantChats,
+} from "@/lib/assistant-credits";
 
 /** Diagnostic probe only; do not gate init on this (New Architecture may not populate it). */
 function probeRevenueCatNativeModule(): boolean {
@@ -34,6 +39,48 @@ function resolveEntitlementId(): string {
     env.EXPO_PUBLIC_REVENUECAT_ENTITLEMENT_ID?.trim() ||
     (Constants.expoConfig?.extra as Record<string, string> | undefined)?.revenueCatEntitlementId?.trim() ||
     DEFAULT_ENTITLEMENT_ID
+  );
+}
+
+/**
+ * Validate the public SDK key. Secret `sk_` keys and wrong-platform keys cause
+ * opaque "purchases not available" / offerings failures for users.
+ */
+export function validateRevenueCatApiKey(
+  apiKey: string,
+  platform: string = Platform.OS,
+): string | null {
+  const k = apiKey.trim();
+  if (!k) return "RevenueCat API key is missing.";
+  if (k.startsWith("sk_")) {
+    return "Use the public SDK key (appl_… / goog_…), not the secret sk_ key from RevenueCat.";
+  }
+  if (platform === "ios" && k.startsWith("goog_")) {
+    return "This iOS build needs an appl_… RevenueCat API key (not goog_…).";
+  }
+  if (platform === "android" && k.startsWith("appl_")) {
+    return "This Android build needs a goog_… RevenueCat API key (not appl_…).";
+  }
+  if (
+    !k.startsWith("appl_") &&
+    !k.startsWith("goog_") &&
+    !k.startsWith("test_")
+  ) {
+    return "RevenueCat API key looks invalid. Expected appl_… (iOS) or goog_… (Android).";
+  }
+  return null;
+}
+
+function isLikelyNetworkError(message: string): boolean {
+  const m = message.toLowerCase();
+  return (
+    m.includes("network") ||
+    m.includes("timed out") ||
+    m.includes("timeout") ||
+    m.includes("offline") ||
+    m.includes("internet") ||
+    m.includes("unreachable") ||
+    m.includes("connection")
   );
 }
 
@@ -100,8 +147,9 @@ export function entitlementUnlocked(
   return false;
 }
 
-const POST_PURCHASE_SYNC_ATTEMPTS = 8;
-const POST_PURCHASE_SYNC_DELAY_MS = 350;
+/** StoreKit often lags PAYWALL_RESULT — give it enough time before falling back. */
+const POST_PURCHASE_SYNC_ATTEMPTS = 16;
+const POST_PURCHASE_SYNC_DELAY_MS = 400;
 
 /**
  * StoreKit / Test Store can lag behind PAYWALL_RESULT; poll until CustomerInfo shows the entitlement.
@@ -149,8 +197,13 @@ const SCAN_DATE_KEY = "DAILY_SCAN_DATE";
 /** Last known Pro state; used for optimistic UI before RC finishes on cold start (overwritten by CustomerInfo). */
 const PRO_UNLOCKED_CACHE_KEY = "REVENUECAT_PRO_UNLOCKED";
 
+/** Local calendar day (not UTC) so free scans reset at the user's midnight. */
 function getTodayDateString(): string {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }
 
 interface SubscriptionContextValue {
@@ -160,16 +213,20 @@ interface SubscriptionContextValue {
   scansUsedToday: number;
   /** How many free scans remain today */
   freeScansRemaining: number;
+  /** Bonus AI chats earned from quests/seals (free tier). */
+  bonusChatsRemaining: number;
+  /** Spend one bonus chat after a successful free-tier reply. */
+  consumeBonusChat: () => Promise<boolean>;
   /** Record a scan. Returns true if allowed, false if paywall should show. */
   recordScan: () => Promise<boolean>;
   /** Check if the user can scan (pro or has free scans left) */
   canScan: boolean;
-  /** Check if the user can use the AI assistant (pro only) */
+  /** Pro, or free user with bonus chats remaining */
   canUseAssistant: boolean;
   /** Present the native RevenueCat paywall. Returns true if a purchase was made. Set forceShow to always display (for testing). */
   showPaywall: (options?: { forceShow?: boolean }) => Promise<boolean>;
-  /** Restore purchases */
-  restorePurchases: () => Promise<void>;
+  /** Restore purchases. Returns true if Pro is active after restore. */
+  restorePurchases: () => Promise<boolean>;
   /** Available packages for purchase */
   packages: PurchasesPackage[];
   /** Purchase a specific package */
@@ -252,6 +309,7 @@ export function SubscriptionProvider({
   const lastRegisteredProRef = React.useRef<boolean | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [scansUsedToday, setScansUsedToday] = React.useState(0);
+  const [bonusChatsRemaining, setBonusChatsRemaining] = React.useState(0);
   const [packages, setPackages] = React.useState<PurchasesPackage[]>([]);
   const [paywallOffering, setPaywallOffering] = React.useState<PurchasesOffering | null>(null);
   const [nativeAvailable, setNativeAvailable] = React.useState(false);
@@ -337,6 +395,8 @@ export function SubscriptionProvider({
     }
     if (!apiKey) {
       revenueCatConfiguredRef.current = true;
+      const msg = "RevenueCat API key is missing.";
+      setRevenueCatDiagnostic((d) => ({ ...d, lastInitError: msg }));
       if (isDevFoodscanProBypass()) {
         isProRef.current = true;
         setIsPro(true);
@@ -348,6 +408,28 @@ export function SubscriptionProvider({
       setLoading(false);
       return;
     }
+
+    const keyError = validateRevenueCatApiKey(apiKey, Platform.OS);
+    if (keyError) {
+      revenueCatConfiguredRef.current = true;
+      setRevenueCatDiagnostic((d) => ({
+        ...d,
+        apiKeyConfigured: true,
+        lastInitError: keyError,
+      }));
+      if (__DEV__) console.warn("[RevenueCat]", keyError);
+      if (isDevFoodscanProBypass()) {
+        isProRef.current = true;
+        setIsPro(true);
+      } else {
+        void AsyncStorage.removeItem(PRO_UNLOCKED_CACHE_KEY).catch(() => {});
+        isProRef.current = false;
+        setIsPro(false);
+      }
+      setLoading(false);
+      return;
+    }
+
     if (Platform.OS !== "ios" && Platform.OS !== "android") {
       revenueCatConfiguredRef.current = true;
       if (isDevFoodscanProBypass()) {
@@ -361,7 +443,7 @@ export function SubscriptionProvider({
     if (RC == null) {
       revenueCatConfiguredRef.current = true;
       const msg =
-        "RevenueCat native module is not loaded (Purchases is null). Rebuild with pnpm ios / pnpm prebuild so react-native-purchases is linked—not Expo Go.";
+        "RevenueCat native module is not loaded. Rebuild with pnpm ios / pnpm android (not Expo Go).";
       setRevenueCatDiagnostic((d) => ({ ...d, lastInitError: msg }));
       if (__DEV__) {
         console.warn("[RevenueCat]", msg);
@@ -394,6 +476,12 @@ export function SubscriptionProvider({
           setPackages(offering.availablePackages);
         } else if (offerings.current?.availablePackages) {
           setPackages(offerings.current.availablePackages);
+        } else {
+          setRevenueCatDiagnostic((d) => ({
+            ...d,
+            lastOfferingsError:
+              "No packages in the current offering. Attach products + a Paywall in the RevenueCat dashboard.",
+          }));
         }
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
@@ -409,7 +497,13 @@ export function SubscriptionProvider({
       if (isDevFoodscanProBypass()) {
         isProRef.current = true;
         setIsPro(true);
+      } else if (!isLikelyNetworkError(msg)) {
+        // Config/auth errors: don't leave a stale optimistic Pro unlock.
+        void AsyncStorage.removeItem(PRO_UNLOCKED_CACHE_KEY).catch(() => {});
+        isProRef.current = false;
+        setIsPro(false);
       }
+      // Network errors: keep optimistic Pro cache so offline reinstalls still work.
     } finally {
       setLoading(false);
     }
@@ -457,8 +551,20 @@ export function SubscriptionProvider({
     }
   }, [nativeAvailable]);
 
+  const refreshBonusChats = React.useCallback(async () => {
+    setBonusChatsRemaining(await getBonusAssistantChats());
+  }, []);
+
+  React.useEffect(() => {
+    void refreshBonusChats();
+    return subscribeBonusAssistantChats((n) => setBonusChatsRemaining(n));
+  }, [refreshBonusChats]);
+
   const refresh = React.useCallback(async () => {
-    if (!nativeAvailable || Purchases == null) return;
+    if (!nativeAvailable || Purchases == null) {
+      await refreshBonusChats();
+      return;
+    }
     try {
       await Purchases.invalidateCustomerInfoCache();
     } catch {
@@ -473,7 +579,8 @@ export function SubscriptionProvider({
     await reloadOfferingsOnly();
     const { count } = await getDailyScanCount();
     setScansUsedToday(count);
-  }, [checkEntitlement, nativeAvailable, reloadOfferingsOnly]);
+    await refreshBonusChats();
+  }, [checkEntitlement, nativeAvailable, reloadOfferingsOnly, refreshBonusChats]);
 
   // Sync when app comes to foreground (user may have purchased on web or another device)
   React.useEffect(() => {
@@ -487,7 +594,14 @@ export function SubscriptionProvider({
 
   const freeScansRemaining = Math.max(0, FREE_DAILY_SCANS - scansUsedToday);
   const canScan = isPro || freeScansRemaining > 0;
-  const canUseAssistant = isPro;
+  const canUseAssistant = isPro || bonusChatsRemaining > 0;
+
+  const consumeBonusChat = React.useCallback(async (): Promise<boolean> => {
+    if (isProRef.current) return true;
+    const ok = await consumeBonusAssistantChat();
+    if (ok) setBonusChatsRemaining(await getBonusAssistantChats());
+    return ok;
+  }, []);
 
   const recordScan = React.useCallback(async (): Promise<boolean> => {
     if (isProRef.current) return true;
@@ -509,11 +623,20 @@ export function SubscriptionProvider({
         return true;
       }
       if (!nativeAvailable || Purchases == null) {
-        Alert.alert(
-          "Purchases not available",
-          "In-app purchases are not available in this build. Make sure you're running a development or production build (not Expo Go) with the RevenueCat API key configured.",
-        );
+        const detail =
+          revenueCatDiagnostic.lastInitError ||
+          (!revenueCatDiagnostic.apiKeyConfigured
+            ? "RevenueCat API key is not configured for this build."
+            : "Use a development or production build (not Expo Go) with RevenueCat linked.");
+        Alert.alert("Purchases not available", detail);
         return false;
+      }
+      // Refresh offerings if we previously failed to load packages.
+      if (
+        !paywallOffering?.availablePackages?.length &&
+        packages.length === 0
+      ) {
+        await reloadOfferingsOnly();
       }
       try {
         const paywallParams = paywallOffering ? { offering: paywallOffering } : {};
@@ -527,14 +650,24 @@ export function SubscriptionProvider({
               ...paywallParams,
               displayCloseButton: true,
             });
-        const mayHaveNewPurchase =
+
+        if (result === PAYWALL_RESULT.CANCELLED) {
+          await refresh();
+          return isProRef.current;
+        }
+
+        const purchaseOrRestore =
           result === PAYWALL_RESULT.PURCHASED ||
-          result === PAYWALL_RESULT.RESTORED ||
-          result === PAYWALL_RESULT.NOT_PRESENTED;
+          result === PAYWALL_RESULT.RESTORED;
+        const mayHaveNewPurchase =
+          purchaseOrRestore || result === PAYWALL_RESULT.NOT_PRESENTED;
 
         let info: CustomerInfo;
         if (mayHaveNewPurchase) {
-          info = await syncCustomerInfoUntilEntitlementActive(entitlementId, checkEntitlement);
+          info = await syncCustomerInfoUntilEntitlementActive(
+            entitlementId,
+            checkEntitlement,
+          );
         } else {
           try {
             await Purchases.invalidateCustomerInfoCache();
@@ -545,32 +678,110 @@ export function SubscriptionProvider({
           checkEntitlement(info);
         }
 
-        // Unlock only when CustomerInfo confirms the entitlement (PURCHASED can fire before RC updates).
-        const unlocked = entitlementUnlocked(info, entitlementId);
+        let unlocked = entitlementUnlocked(info, entitlementId);
+
+        // StoreKit can confirm payment before CustomerInfo updates — unlock optimistically
+        // so users aren't stuck behind the paywall after paying.
+        if (!unlocked && purchaseOrRestore) {
+          isProRef.current = true;
+          setIsPro(true);
+          void AsyncStorage.setItem(PRO_UNLOCKED_CACHE_KEY, "1").catch(() => {});
+          unlocked = true;
+          void syncCustomerInfoUntilEntitlementActive(
+            entitlementId,
+            checkEntitlement,
+          ).catch(() => {});
+        }
+
         if (unlocked) {
           await refresh();
         }
         return unlocked;
-      } catch {
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (__DEV__) console.error("[RevenueCat] showPaywall failed:", e);
+        // User cancelled purchase — don't alarm them.
+        if (/cancel|cancelled|canceled|purchase.?cancelled/i.test(msg)) {
+          return isProRef.current;
+        }
+        Alert.alert(
+          "Purchase couldn’t finish",
+          isLikelyNetworkError(msg)
+            ? "Check your connection and try again. If you were charged, tap Restore Purchases in Settings."
+            : "Something went wrong with the App Store. Try again, or Restore Purchases in Settings if you already subscribed.",
+        );
         return false;
       }
     },
-    [nativeAvailable, checkEntitlement, paywallOffering, entitlementId, refresh],
+    [
+      nativeAvailable,
+      checkEntitlement,
+      paywallOffering,
+      packages.length,
+      entitlementId,
+      refresh,
+      revenueCatDiagnostic.lastInitError,
+      revenueCatDiagnostic.apiKeyConfigured,
+      revenueCatDiagnostic.lastOfferingsError,
+      reloadOfferingsOnly,
+    ],
   );
 
-  const restorePurchases = React.useCallback(async () => {
-    if (!nativeAvailable || Purchases == null) return;
+  const restorePurchases = React.useCallback(async (): Promise<boolean> => {
+    if (isDevFoodscanProBypass()) {
+      isProRef.current = true;
+      setIsPro(true);
+      Alert.alert("Restored", "FoodScan Pro is active (dev unlock).");
+      return true;
+    }
+    if (!nativeAvailable || Purchases == null) {
+      Alert.alert(
+        "Restore unavailable",
+        revenueCatDiagnostic.lastInitError ||
+          "In-app purchases aren’t available in this build.",
+      );
+      return false;
+    }
     try {
       let info = await Purchases.restorePurchases();
       checkEntitlement(info);
       if (!entitlementUnlocked(info, entitlementId)) {
-        info = await syncCustomerInfoUntilEntitlementActive(entitlementId, checkEntitlement);
+        info = await syncCustomerInfoUntilEntitlementActive(
+          entitlementId,
+          checkEntitlement,
+        );
         checkEntitlement(info);
       }
-    } catch {
-      // ignore
+      const unlocked = entitlementUnlocked(info, entitlementId) || isProRef.current;
+      if (unlocked) {
+        await refresh();
+        Alert.alert("Restored", "Your FoodScan Pro access is active.");
+        return true;
+      }
+      Alert.alert(
+        "No purchases found",
+        "We couldn’t find an active FoodScan Pro subscription for this Apple ID / Google account.",
+      );
+      return false;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (__DEV__) console.error("[RevenueCat] restore failed:", e);
+      if (/cancel|cancelled|canceled/i.test(msg)) return false;
+      Alert.alert(
+        "Restore failed",
+        isLikelyNetworkError(msg)
+          ? "Check your connection and try again."
+          : "Couldn’t restore purchases. Try again in a moment.",
+      );
+      return false;
     }
-  }, [checkEntitlement, nativeAvailable, entitlementId]);
+  }, [
+    checkEntitlement,
+    nativeAvailable,
+    entitlementId,
+    refresh,
+    revenueCatDiagnostic.lastInitError,
+  ]);
 
   const purchasePackage = React.useCallback(
     async (pkg: PurchasesPackage): Promise<boolean> => {
@@ -579,9 +790,32 @@ export function SubscriptionProvider({
         const { customerInfo } = await Purchases.purchasePackage(pkg);
         checkEntitlement(customerInfo);
         if (entitlementUnlocked(customerInfo, entitlementId)) return true;
-        const synced = await syncCustomerInfoUntilEntitlementActive(entitlementId, checkEntitlement);
-        return entitlementUnlocked(synced, entitlementId);
-      } catch {
+        const synced = await syncCustomerInfoUntilEntitlementActive(
+          entitlementId,
+          checkEntitlement,
+        );
+        if (entitlementUnlocked(synced, entitlementId)) return true;
+        // purchasePackage resolved ⇒ StoreKit accepted payment; unlock while RC catches up
+        isProRef.current = true;
+        setIsPro(true);
+        void AsyncStorage.setItem(PRO_UNLOCKED_CACHE_KEY, "1").catch(() => {});
+        void syncCustomerInfoUntilEntitlementActive(
+          entitlementId,
+          checkEntitlement,
+        ).catch(() => {});
+        return true;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (/cancel|cancelled|canceled|purchase.?cancelled/i.test(msg)) {
+          return false;
+        }
+        if (__DEV__) console.error("[RevenueCat] purchasePackage failed:", e);
+        Alert.alert(
+          "Purchase failed",
+          isLikelyNetworkError(msg)
+            ? "Check your connection and try again."
+            : "The App Store couldn’t complete the purchase. Try again, or Restore Purchases if you were charged.",
+        );
         return false;
       }
     },
@@ -590,38 +824,38 @@ export function SubscriptionProvider({
 
   const resetPurchasesForTesting = React.useCallback(async () => {
     if (!__DEV__) return;
-    if (!nativeAvailable || Purchases == null) return;
     lastRegisteredProRef.current = null;
     try {
       await AsyncStorage.removeItem(PRO_UNLOCKED_CACHE_KEY);
     } catch {
       /* ignore */
     }
-    try {
-      await Purchases.logOut();
-    } catch (e) {
-      if (__DEV__) {
-        console.warn("[RevenueCat] resetPurchasesForTesting logOut failed:", e);
-      }
-    }
-    try {
-      await Purchases.invalidateCustomerInfoCache();
-    } catch {
-      /* ignore */
-    }
-    // Do not call getCustomerInfo() here: the SDK would sync the device’s sandbox receipt to the
-    // new anonymous user and Pro would immediately return. Next paywall / refresh will re-fetch.
+    // Force free tier for this session. Keep EXPO_PUBLIC_DEV_UNLOCK_PRO=0 or Pro returns on reload.
     isProRef.current = false;
     setIsPro(false);
-    void Purchases.setAttributes({ pro_subscriber: "false" }).catch(() => {});
-    await reloadOfferingsOnly();
+
+    if (nativeAvailable && Purchases != null) {
+      try {
+        await Purchases.logOut();
+      } catch (e) {
+        if (__DEV__) {
+          console.warn(
+            "[RevenueCat] resetPurchasesForTesting logOut failed:",
+            e,
+          );
+        }
+      }
+      try {
+        await Purchases.invalidateCustomerInfoCache();
+      } catch {
+        /* ignore */
+      }
+      // Do not call getCustomerInfo() here: sandbox receipt can re-attach Pro immediately.
+      void Purchases.setAttributes({ pro_subscriber: "false" }).catch(() => {});
+      await reloadOfferingsOnly();
+    }
     const { count } = await getDailyScanCount();
     setScansUsedToday(count);
-    if (isDevFoodscanProBypass()) {
-      isProRef.current = true;
-      setIsPro(true);
-      void Purchases.setAttributes({ pro_subscriber: "true" }).catch(() => {});
-    }
   }, [nativeAvailable, reloadOfferingsOnly]);
 
   const value = React.useMemo(
@@ -630,6 +864,8 @@ export function SubscriptionProvider({
       loading,
       scansUsedToday,
       freeScansRemaining,
+      bonusChatsRemaining,
+      consumeBonusChat,
       recordScan,
       canScan,
       canUseAssistant,
@@ -650,6 +886,8 @@ export function SubscriptionProvider({
       loading,
       scansUsedToday,
       freeScansRemaining,
+      bonusChatsRemaining,
+      consumeBonusChat,
       recordScan,
       canScan,
       canUseAssistant,
@@ -679,11 +917,13 @@ const DEFAULT_SUBSCRIPTION: SubscriptionContextValue = {
   loading: true,
   scansUsedToday: 0,
   freeScansRemaining: FREE_DAILY_SCANS,
+  bonusChatsRemaining: 0,
+  consumeBonusChat: async () => false,
   canScan: true,
   canUseAssistant: false,
   recordScan: async () => true,
   showPaywall: async () => false,
-  restorePurchases: async () => {},
+  restorePurchases: async () => false,
   packages: [],
   purchasePackage: async () => false,
   refresh: async () => {},

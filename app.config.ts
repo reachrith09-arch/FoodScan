@@ -22,6 +22,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const supabaseAnon =
     process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim() ??
     process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY_?.trim() ??
+    process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY?.trim() ??
     "";
   const devUnlockPro = process.env.EXPO_PUBLIC_DEV_UNLOCK_PRO?.trim() ?? "";
 

@@ -13,7 +13,6 @@ import {
   Info,
   List,
   MessageCircle,
-  MoreHorizontal,
   RefreshCw,
   Share2,
   Star,
@@ -218,7 +217,6 @@ export default function ResultIndexScreen() {
   );
   const [profile, setProfile] = React.useState<HealthProfile | null>(null);
   const [chatOpen, setChatOpen] = React.useState(false);
-  const [moreOpen, setMoreOpen] = React.useState(false);
   const [contextNote, setContextNote] = React.useState<string | null>(null);
   const [imageExpanded, setImageExpanded] = React.useState(false);
 
@@ -392,14 +390,48 @@ export default function ResultIndexScreen() {
           >
             <ArrowLeft size={20} color={iconColor} />
           </Button>
-          <Text
-            className="flex-1 text-center font-semibold text-base"
-            style={textWhite}
-            numberOfLines={1}
-          >
-            Result
-          </Text>
-          <View className="flex-row items-center gap-1">
+          <View className="flex-1" />
+          <View className="flex-row items-center">
+            <Button
+              variant="ghost"
+              size="icon"
+              onPress={() =>
+                router.push({
+                  pathname: "/reaction",
+                  params: { scanId: display.id },
+                })
+              }
+              accessibilityLabel="Log a body reaction"
+            >
+              <HeartPulse size={20} color={THEME.primaryBright} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onPress={() => {
+                Share.share({
+                  message: shareMessage(),
+                  title: "FoodScan result",
+                });
+              }}
+              accessibilityLabel="Share result"
+            >
+              <Share2 size={20} color={iconColor} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onPress={() => void toggleFavorite()}
+              accessibilityLabel={
+                fav ? "Remove from favorites" : "Save to favorites"
+              }
+            >
+              <Star
+                size={20}
+                color={fav ? THEME.primaryBright : iconColor}
+                fill={fav ? THEME.primaryBright : "transparent"}
+              />
+            </Button>
             <Button
               variant="ghost"
               size="icon"
@@ -407,14 +439,6 @@ export default function ResultIndexScreen() {
               accessibilityLabel="Ask about this food"
             >
               <MessageCircle size={20} color={iconColor} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onPress={() => setMoreOpen(true)}
-              accessibilityLabel="More actions"
-            >
-              <MoreHorizontal size={20} color={iconColor} />
             </Button>
           </View>
         </View>
@@ -1125,122 +1149,6 @@ export default function ResultIndexScreen() {
         analysis={analysis ?? undefined}
         profile={profile}
       />
-
-      <Modal
-        visible={moreOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setMoreOpen(false)}
-      >
-        <Pressable
-          style={{
-            flex: 1,
-            justifyContent: "flex-end",
-            backgroundColor: "rgba(0,0,0,0.45)",
-          }}
-          onPress={() => setMoreOpen(false)}
-        >
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: isDark ? "#1a1a1a" : "#ffffff",
-              borderTopLeftRadius: 16,
-              borderTopRightRadius: 16,
-              padding: 16,
-              paddingBottom: insets.bottom + 16,
-            }}
-          >
-            <Text className="mb-2 font-semibold text-base" style={textWhite}>
-              More
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Log a body reaction"
-              onPress={() => {
-                setMoreOpen(false);
-                router.push({
-                  pathname: "/reaction",
-                  params: { scanId: display.id },
-                });
-              }}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                paddingVertical: 14,
-                minHeight: 48,
-              }}
-            >
-              <HeartPulse size={20} color={THEME.primary} />
-              <Text style={[textWhite, { fontSize: 16 }]}>
-                Log a body reaction
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Share result"
-              onPress={() => {
-                setMoreOpen(false);
-                Share.share({
-                  message: shareMessage(),
-                  title: "FoodScan result",
-                });
-              }}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                paddingVertical: 14,
-                minHeight: 48,
-              }}
-            >
-              <Share2 size={20} color={THEME.primary} />
-              <Text style={[textWhite, { fontSize: 16 }]}>Share result</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                fav ? "Remove from favorites" : "Save to favorites"
-              }
-              onPress={() => {
-                void toggleFavorite();
-                setMoreOpen(false);
-              }}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                paddingVertical: 14,
-                minHeight: 48,
-              }}
-            >
-              <Star
-                size={20}
-                color={fav ? "#16a34a" : THEME.primary}
-                fill={fav ? "#16a34a" : "transparent"}
-              />
-              <Text style={[textWhite, { fontSize: 16 }]}>
-                {fav ? "Remove from favorites" : "Save to favorites"}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close menu"
-              onPress={() => setMoreOpen(false)}
-              style={{
-                marginTop: 8,
-                alignItems: "center",
-                paddingVertical: 12,
-                borderRadius: 10,
-                borderWidth: 1,
-                borderColor: isDark ? "#333" : "#e5e7eb",
-              }}
-            >
-              <Text style={textMuted}>Cancel</Text>
-            </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
 
       {/* Full-screen image modal */}
       <Modal

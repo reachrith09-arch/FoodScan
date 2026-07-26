@@ -3,13 +3,11 @@ import {
   ArrowLeft,
   HeartPulse,
   MessageCircle,
-  MoreHorizontal,
   Share2,
   Star,
 } from "lucide-react-native";
 import * as React from "react";
 import {
-  Modal,
   Pressable,
   Text as RNText,
   Share,
@@ -23,6 +21,34 @@ import { THEME } from "@/lib/theme";
 import type { ScanResult } from "@/types/food";
 
 const ROW_HEIGHT = 44;
+const ACTION_SIZE = 36;
+
+function HeaderAction({
+  label,
+  onPress,
+  children,
+}: {
+  label: string;
+  onPress: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={4}
+      style={{
+        width: ACTION_SIZE,
+        height: ACTION_SIZE,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      {children}
+    </Pressable>
+  );
+}
 
 export function ResultHeader({
   display,
@@ -35,10 +61,10 @@ export function ResultHeader({
 }) {
   const router = useRouter();
   const isDark = useColorScheme() === "dark";
-  const { cardBg, border, textPrimary, textMuted } = useSurface(isDark);
+  const { cardBg, border, textPrimary } = useSurface(isDark);
   const iconColor = isDark ? "#ffffff" : THEME.darkGrey;
+  const accent = THEME.primaryBright;
   const [fav, setFav] = React.useState(false);
-  const [menuOpen, setMenuOpen] = React.useState(false);
 
   React.useEffect(() => {
     if (!display?.id) return;
@@ -54,218 +80,104 @@ export function ResultHeader({
       await addFavorite(display);
       setFav(true);
     }
-    setMenuOpen(false);
   };
 
-  const analysis = display.analysis;
+  const shareResult = () => {
+    const name = getScanResultTitle(display);
+    const score = display.analysis?.overallScore ?? 0;
+    void Share.share({
+      message: `${name} — Health score: ${score}/100. Analyzed with FoodScan.`,
+      title: "FoodScan result",
+    });
+  };
+
   const headerTopPad = 8;
   const headerHeight = headerTopPad + ROW_HEIGHT;
 
   return (
-    <>
-      <View
+    <View
+      style={{
+        height: headerHeight,
+        paddingTop: headerTopPad,
+        paddingHorizontal: 8,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        borderBottomWidth: 1,
+        borderBottomColor: border,
+        backgroundColor: cardBg,
+      }}
+    >
+      <Pressable
+        onPress={() => router.back()}
+        accessibilityRole="button"
+        accessibilityLabel="Go back"
         style={{
-          height: headerHeight,
-          paddingTop: headerTopPad,
-          paddingHorizontal: 12,
-          flexDirection: "row",
+          width: 40,
+          height: 40,
           alignItems: "center",
-          justifyContent: "space-between",
-          borderBottomWidth: 1,
-          borderBottomColor: border,
-          backgroundColor: cardBg,
+          justifyContent: "center",
         }}
       >
-        <Pressable
-          onPress={() => router.back()}
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          style={{
-            width: 40,
-            height: 40,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <ArrowLeft size={22} color={iconColor} strokeWidth={2} />
-        </Pressable>
-        <View
-          style={{
-            flex: 1,
-            alignItems: title ? "center" : undefined,
-            justifyContent: "center",
-            paddingHorizontal: 8,
-          }}
-        >
-          {title ? (
-            <RNText
-              style={{
-                color: textPrimary,
-                fontSize: 17,
-                fontWeight: "700",
-              }}
-              numberOfLines={1}
-            >
-              {title}
-            </RNText>
-          ) : null}
-        </View>
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <Pressable
-            onPress={() => onChatOpen?.()}
-            accessibilityRole="button"
-            accessibilityLabel="Ask about this food"
+        <ArrowLeft size={22} color={iconColor} strokeWidth={2} />
+      </Pressable>
+      <View
+        style={{
+          flex: 1,
+          alignItems: title ? "center" : undefined,
+          justifyContent: "center",
+          paddingHorizontal: 4,
+          minWidth: 0,
+        }}
+      >
+        {title ? (
+          <RNText
             style={{
-              width: 40,
-              height: 40,
-              alignItems: "center",
-              justifyContent: "center",
+              color: textPrimary,
+              fontSize: 17,
+              fontWeight: "700",
             }}
+            numberOfLines={1}
+          >
+            {title}
+          </RNText>
+        ) : null}
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <HeaderAction
+          label="Log a body reaction"
+          onPress={() =>
+            router.push({
+              pathname: "/reaction",
+              params: { scanId: display.id },
+            })
+          }
+        >
+          <HeartPulse size={20} color={accent} strokeWidth={2} />
+        </HeaderAction>
+        <HeaderAction label="Share result" onPress={shareResult}>
+          <Share2 size={20} color={iconColor} strokeWidth={2} />
+        </HeaderAction>
+        <HeaderAction
+          label={fav ? "Remove from favorites" : "Save to favorites"}
+          onPress={() => void toggleFavorite()}
+        >
+          <Star
+            size={20}
+            color={fav ? accent : iconColor}
+            fill={fav ? accent : "transparent"}
+            strokeWidth={2}
+          />
+        </HeaderAction>
+        {onChatOpen ? (
+          <HeaderAction
+            label="Ask about this food"
+            onPress={() => onChatOpen()}
           >
             <MessageCircle size={20} color={iconColor} strokeWidth={2} />
-          </Pressable>
-          <Pressable
-            onPress={() => setMenuOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="More actions"
-            style={{
-              width: 40,
-              height: 40,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <MoreHorizontal size={20} color={iconColor} strokeWidth={2} />
-          </Pressable>
-        </View>
+          </HeaderAction>
+        ) : null}
       </View>
-
-      <Modal
-        visible={menuOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setMenuOpen(false)}
-      >
-        <Pressable
-          style={{
-            flex: 1,
-            justifyContent: "flex-end",
-            backgroundColor: "rgba(0,0,0,0.45)",
-          }}
-          onPress={() => setMenuOpen(false)}
-        >
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: cardBg,
-              borderTopLeftRadius: 20,
-              borderTopRightRadius: 20,
-              padding: 16,
-              borderTopWidth: 1,
-              borderColor: border,
-            }}
-          >
-            <RNText
-              style={{
-                color: textPrimary,
-                fontSize: 16,
-                fontWeight: "700",
-                marginBottom: 8,
-              }}
-            >
-              More
-            </RNText>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Log a body reaction"
-              onPress={() => {
-                setMenuOpen(false);
-                router.push({
-                  pathname: "/reaction",
-                  params: { scanId: display.id },
-                });
-              }}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                paddingVertical: 14,
-                minHeight: 48,
-              }}
-            >
-              <HeartPulse size={20} color={THEME.primaryBright} />
-              <RNText style={{ color: textPrimary, fontSize: 16 }}>
-                Log a body reaction
-              </RNText>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Share result"
-              onPress={() => {
-                setMenuOpen(false);
-                const name = getScanResultTitle(display);
-                const score = analysis?.overallScore ?? 0;
-                Share.share({
-                  message: `${name} — Health score: ${score}/100. Analyzed with FoodScan.`,
-                  title: "FoodScan result",
-                });
-              }}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                paddingVertical: 14,
-                minHeight: 48,
-              }}
-            >
-              <Share2 size={20} color={THEME.primaryBright} />
-              <RNText style={{ color: textPrimary, fontSize: 16 }}>
-                Share result
-              </RNText>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                fav ? "Remove from favorites" : "Save to favorites"
-              }
-              onPress={() => void toggleFavorite()}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                paddingVertical: 14,
-                minHeight: 48,
-              }}
-            >
-              <Star
-                size={20}
-                color={fav ? THEME.primaryBright : THEME.primaryBright}
-                fill={fav ? THEME.primaryBright : "transparent"}
-              />
-              <RNText style={{ color: textPrimary, fontSize: 16 }}>
-                {fav ? "Remove from favorites" : "Save to favorites"}
-              </RNText>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close menu"
-              onPress={() => setMenuOpen(false)}
-              style={{
-                marginTop: 8,
-                alignItems: "center",
-                paddingVertical: 12,
-                borderRadius: 14,
-                borderWidth: 1,
-                borderColor: border,
-              }}
-            >
-              <RNText style={{ color: textMuted, fontWeight: "600" }}>
-                Cancel
-              </RNText>
-            </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
-    </>
+    </View>
   );
 }

@@ -44,6 +44,7 @@ You can start developing by editing the files inside the **app** directory. This
 - **Barcode scanning** works best on a **physical device**. Simulators can be limited.
 - **Online product lookup**: When a product isn't in Open Food Facts, the backend automatically searches the web for product info. Requires Supabase plus `SERPER_API_KEY` in Supabase secrets. Deploy the `lookup-product-online` Edge Function to enable.
 - **Food label OCR** — Describe food → Label photo reads name, ingredients, and per-100g nutrition via vision AI (`EXPO_PUBLIC_OPENAI_API_KEY` and/or Edge `read-nutrition-label`). Edit fields, then Analyze.
+- **Receipt scan** — Scan tab → Receipt → photo of a grocery receipt. OCR extracts store + food lines (`EXPO_PUBLIC_OPENAI_API_KEY` and/or Edge `read-receipt`; deploy with `pnpm run deploy:read-receipt`). Trip screen scores each match and suggests better swaps biased to that store’s private brands.
 
 ### Meal photo AI via Supabase (recommended — keys stay off the device)
 

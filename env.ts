@@ -68,6 +68,7 @@ export const env = envSchema.parse({
     pickPublic("EXPO_PUBLIC_SUPABASE_ANON_KEY", "expoPublicSupabaseAnonKey") ??
     (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
       process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY_?.trim() ||
+      process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY?.trim() ||
       undefined),
   EXPO_PUBLIC_OPENAI_API_KEY:
     pickPublic("EXPO_PUBLIC_OPENAI_API_KEY", "expoPublicOpenAiApiKey"),

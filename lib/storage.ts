@@ -53,10 +53,6 @@ export interface AppSettings {
   fontSize?: "small" | "medium" | "large";
   /** True after user dismisses onboarding checklist */
   onboardingDone?: boolean;
-  /** Write scanned nutrition to Apple Health / Health Connect */
-  healthWriteEnabled?: boolean;
-  /** Read steps from Apple Health / Health Connect (Watch, Fitbit via hub) */
-  healthReadStepsEnabled?: boolean;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -64,8 +60,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   colorScheme: "system",
   fontSize: "medium",
   onboardingDone: false,
-  healthWriteEnabled: false,
-  healthReadStepsEnabled: false,
 };
 
 type SecureStoreModule = typeof import("expo-secure-store");
@@ -143,6 +137,58 @@ export async function setHealthProfile(profile: HealthProfile): Promise<void> {
   await AsyncStorage.setItem(KEYS.HEALTH_PROFILE, payload);
 }
 
+export async function clearHealthProfile(): Promise<void> {
+  const SecureStore = Platform.OS === "web" ? null : getSecureStore();
+  if (SecureStore) {
+    try {
+      await SecureStore.deleteItemAsync(KEYS.HEALTH_PROFILE);
+    } catch {
+      // ignore
+    }
+  }
+  await AsyncStorage.removeItem(KEYS.HEALTH_PROFILE);
+}
+
+/**
+ * Wipe on-device user data (profile, scans, favorites, reactions, caches).
+ * Preserves subscription / Pro unlock and display preferences are reset to defaults.
+ */
+export async function resetUserData(): Promise<void> {
+  await clearHealthProfile();
+  await AsyncStorage.multiRemove([
+    KEYS.SCAN_HISTORY,
+    KEYS.FAVORITES,
+    KEYS.FAVORITE_NOTES,
+    KEYS.RECENT_SEARCHES,
+    KEYS.SETTINGS,
+    "REACTIONS",
+    "DAILY_SUMMARIES",
+    "PRODUCT_CACHE",
+    "PENDING_BARCODES",
+    "GAMIFICATION",
+  ]);
+  await import("@/lib/ai-third-party-consent").then((m) =>
+    m.clearAiThirdPartySharingConsent(),
+  );
+  try {
+    await import("@/lib/gamification").then((m) => m.clearGamification());
+  } catch {
+    // optional
+  }
+  try {
+    await import("@/lib/assistant-credits").then((m) =>
+      m.clearBonusAssistantChats(),
+    );
+  } catch {
+    // optional
+  }
+  try {
+    await import("@/lib/widget-data").then((m) => m.refreshHomeWidget());
+  } catch {
+    // widget optional
+  }
+}
+
 export function hasMinimumProfile(profile: HealthProfile | null): boolean {
   if (!profile) return false;
   return (
@@ -168,10 +214,10 @@ export async function addToScanHistory(result: ScanResult): Promise<void> {
   const list = await getScanHistory();
   const next = [result, ...list].slice(0, MAX_HISTORY);
   await AsyncStorage.setItem(KEYS.SCAN_HISTORY, JSON.stringify(next));
-  // Fire-and-forget: keep UI fast, but still update tracking / hubs / widget.
+  // Fire-and-forget: keep UI fast, but still update tracking / widget / gamification.
   updateDailySummaryFromScan(result).catch(() => {});
-  void import("@/lib/health-sync")
-    .then((m) => m.syncScanToHealth(result))
+  void import("@/lib/gamification")
+    .then((m) => m.refreshGamification())
     .catch(() => {});
   void import("@/lib/widget-data")
     .then((m) => m.refreshHomeWidget())

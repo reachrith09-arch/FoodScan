@@ -62,6 +62,8 @@ export default function SearchScreen() {
   const [products, setProducts] = React.useState<ProductResult[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [searching, setSearching] = React.useState(false);
+  /** True after the user submits Search (or deep-link q). Avoids "No matches" while typing. */
+  const [hasSearched, setHasSearched] = React.useState(false);
   const [recentSearches, setRecentSearches] = React.useState<string[]>([]);
   const [suggestions, setSuggestions] = React.useState<ProductResult[]>([]);
   const [suggesting, setSuggesting] = React.useState(false);
@@ -130,8 +132,8 @@ export default function SearchScreen() {
     if (!trimmed) return;
     if (overrideQuery) setQuery(overrideQuery);
     setShowSuggestions(false);
+    setHasSearched(true);
     setSearching(true);
-    const previousSuggestions = suggestions;
     setProducts([]);
     try {
       const profile = await getHealthProfile().catch(() => null);
@@ -139,14 +141,11 @@ export default function SearchScreen() {
         pageSize: 30,
         countryCode: profile?.countryCode,
       });
-      if (list.length === 0) {
-        list = await searchProductsUnified("", {
-          pageSize: 30,
-          countryCode: profile?.countryCode,
-        });
+      // If full search is empty but live suggestions already matched, surface those.
+      if (list.length === 0 && suggestions.length > 0) {
+        list = suggestions;
       }
-      const results = list.length > 0 ? list : previousSuggestions;
-      setProducts(results);
+      setProducts(list);
       await addRecentSearch(trimmed);
       setRecentSearches((prev) =>
         [
@@ -156,16 +155,7 @@ export default function SearchScreen() {
       );
     } catch (e) {
       console.error("[Search] search error:", e);
-      try {
-        const profile = await getHealthProfile().catch(() => null);
-        const fallback = await searchProductsUnified("", {
-          pageSize: 30,
-          countryCode: profile?.countryCode,
-        });
-        setProducts(fallback.length > 0 ? fallback : previousSuggestions);
-      } catch {
-        setProducts(previousSuggestions);
-      }
+      setProducts(suggestions.length > 0 ? suggestions : []);
     } finally {
       setSearching(false);
     }
@@ -587,7 +577,7 @@ export default function SearchScreen() {
               Searching…
             </RNText>
           </View>
-        ) : !searching && query.trim() ? (
+        ) : hasSearched && !searching && query.trim() && !showSuggestions ? (
           <View
             style={{
               paddingVertical: 40,
@@ -603,8 +593,26 @@ export default function SearchScreen() {
                 lineHeight: 22,
               }}
             >
-              No matches. Try another name or brand.
+              No matches. Try another name or brand, or describe the label.
             </RNText>
+            <Pressable
+              onPress={() => router.push("/label")}
+              accessibilityRole="button"
+              accessibilityLabel="Describe the label instead"
+              style={{
+                marginTop: 16,
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+                borderRadius: 12,
+                backgroundColor: THEME.primary,
+              }}
+            >
+              <RNText
+                style={{ color: THEME.white, fontWeight: "700", fontSize: 14 }}
+              >
+                Describe instead
+              </RNText>
+            </Pressable>
           </View>
         ) : !searching && !query.trim() ? (
           <View

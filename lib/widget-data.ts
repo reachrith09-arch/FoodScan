@@ -5,14 +5,26 @@ import {
   getDailySummary,
   getTodayKey,
 } from "@/lib/analytics";
-import { APP_GROUP } from "@/lib/health-sync";
 import { parsePortionToGrams } from "@/lib/meal-score";
+import { getDisplayProductName } from "@/lib/product-display";
 import { getScanHistory } from "@/lib/storage";
 import type { ScanResult } from "@/types/food";
 
+/** App Group shared with the iOS widget extension. */
+export const APP_GROUP = "group.com.foodscan.app";
+
+/** Single home-screen widget; feature changes with size (small/medium/large). */
 export const WIDGET_KIND = "FoodScanWidget";
 
-/** Default daily targets for the Nutrition at a Glance widget. */
+/** Reload current + any older kind names from prior builds. */
+export const WIDGET_KINDS = [
+  "FoodScanWidget",
+  "FoodScanScoreWidget",
+  "FoodScanGoalsWidget",
+  "FoodScanCoachWidget",
+] as const;
+
+/** Default daily targets for the Daily Goals widget. */
 export const WIDGET_GOALS = {
   proteinG: 50,
   fiberG: 28,
@@ -46,6 +58,8 @@ export interface WidgetSnapshot {
   reminder: string;
   /** Short heuristic tip (reads like an AI nudge) */
   suggestion: string;
+  /** Most recent scan display name */
+  lastScanName: string;
 }
 
 const VEG_RE =
@@ -221,6 +235,11 @@ export async function buildWidgetSnapshot(): Promise<WidgetSnapshot> {
     waterPct,
   });
 
+  const last = history[0];
+  const lastScanName = last
+    ? getDisplayProductName(last.product).slice(0, 40)
+    : "";
+
   return {
     scansToday,
     scansWeek,
@@ -246,10 +265,11 @@ export async function buildWidgetSnapshot(): Promise<WidgetSnapshot> {
         : "No scans yet today",
     reminder,
     suggestion,
+    lastScanName,
   };
 }
 
-/** Push Nutrition at a Glance snapshot to iOS widgets (no-op if native missing). */
+/** Push snapshot to all iOS widget sizes (no-op if native missing). */
 export async function refreshHomeWidget(): Promise<void> {
   if (Platform.OS !== "ios") return;
   try {
@@ -284,9 +304,12 @@ export async function refreshHomeWidget(): Promise<void> {
     set("widget.label", snap.label);
     set("widget.reminder", snap.reminder);
     set("widget.suggestion", snap.suggestion);
+    set("widget.lastScanName", snap.lastScanName);
     set("widget.updatedAt", String(snap.updatedAt));
 
-    ExtensionStorage.reloadWidget(WIDGET_KIND);
+    for (const kind of WIDGET_KINDS) {
+      ExtensionStorage.reloadWidget(kind);
+    }
   } catch {
     // Widget extension not linked yet — fine until next native rebuild.
   }

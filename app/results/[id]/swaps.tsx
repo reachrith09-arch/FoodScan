@@ -98,6 +98,7 @@ export default function SwapsScreen() {
   const {
     isPro,
     showPaywall,
+    restorePurchases,
     refresh: refreshSubscription,
   } = useSubscription();
   const { result, loading } = useScanResult(id);
@@ -234,12 +235,20 @@ export default function SwapsScreen() {
     return (
       <ProFeaturePaywall
         title="Smarter swaps"
-        subtitle="Healthier alternatives and swap tips for this product"
-        featureName="Smarter swaps"
-        description="Upgrade to FoodScan Pro for healthier alternatives, swap recommendations, and more."
+        subtitle="Find healthier alternatives that fit this product and your goals."
+        icon={RefreshCw}
+        benefits={[
+          "Better product alternatives nearby",
+          "Clear swap tips for this item",
+          "Guidance matched to your health profile",
+        ]}
         onClose={() => router.back()}
         onUnlock={async () => {
           await showPaywall();
+          await refreshSubscription();
+        }}
+        onRestore={async () => {
+          await restorePurchases();
           await refreshSubscription();
         }}
       />

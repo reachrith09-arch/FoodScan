@@ -93,8 +93,8 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: "Figtree",
-        serif: "InstrumentSerif",
+        sans: "DMSans_400Regular",
+        serif: "DMSans_600SemiBold",
       },
     },
   },

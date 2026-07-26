@@ -1,4 +1,4 @@
-import { Crown } from "lucide-react-native";
+import { ArrowUp, Crown, X } from "lucide-react-native";
 import * as React from "react";
 import {
   ActivityIndicator,
@@ -7,30 +7,39 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Text as RNText,
+  TextInput,
   useColorScheme,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AiThirdPartyConsentPanel } from "@/components/ai-third-party-consent-panel";
 import { ChatTypingIndicator } from "@/components/chat-typing-indicator";
 import { FoodBuddyMascot } from "@/components/food-buddy-mascot";
-import { Button } from "@/components/ui/button.native";
-import { Input } from "@/components/ui/input";
-import { Text } from "@/components/ui/text";
 import {
   getAiThirdPartySharingConsent,
   isCloudFoodAssistantAvailable,
   setAiThirdPartySharingConsent,
 } from "@/lib/ai-third-party-consent";
+import { CHATS_PER_QUEST, CHATS_PER_SEAL } from "@/lib/assistant-credits";
 import { answerFoodQuestion } from "@/lib/food-assistant";
 import { getReactionSummaryForAdvice } from "@/lib/reactions";
 import { useSubscription } from "@/lib/revenuecat";
 import { THEME } from "@/lib/theme";
 import { lockColorSchemeWhile } from "@/lib/theme-preference";
+import { FONT } from "@/lib/typography";
 import type {
   HealthProfile,
   ProductAnalysis,
   ProductResult,
 } from "@/types/food";
+
+const SUGGESTIONS = [
+  ["Healthier swaps", "What are some healthier swaps for this product?"],
+  ["Is this vegan?", "Is this vegan?"],
+  ["How much sugar?", "How much sugar is in this per 100g?"],
+  ["Why this score?", "Why is it scored this way?"],
+] as const;
 
 const PENDING_REPLY_LABEL = "Writing…";
 
@@ -49,12 +58,17 @@ export function FoodAssistantChat(props: {
 }) {
   const isDark = useColorScheme() === "dark";
   const {
+    isPro,
     canUseAssistant,
+    bonusChatsRemaining,
+    consumeBonusChat,
     showPaywall,
     refresh: refreshSubscription,
   } = useSubscription();
   /** True after a successful paywall close so the chat appears even if context `isPro` lags one frame. */
   const [assistantUnlocked, setAssistantUnlocked] = React.useState(false);
+  /** Keep chat UI open for this modal session after the last bonus chat is spent. */
+  const [sessionChatAccess, setSessionChatAccess] = React.useState(false);
   const prevVisibleRef = React.useRef(false);
   React.useEffect(() => {
     if (canUseAssistant) setAssistantUnlocked(false);
@@ -62,9 +76,16 @@ export function FoodAssistantChat(props: {
   React.useEffect(() => {
     const opening = props.visible && !prevVisibleRef.current;
     prevVisibleRef.current = props.visible;
+    if (!props.visible) {
+      setSessionChatAccess(false);
+      return;
+    }
     if (opening && !canUseAssistant) setAssistantUnlocked(false);
-  }, [props.visible, canUseAssistant]);
-  const allowAssistant = canUseAssistant || assistantUnlocked;
+    if (canUseAssistant || assistantUnlocked) setSessionChatAccess(true);
+  }, [props.visible, canUseAssistant, assistantUnlocked]);
+  const allowAssistant =
+    canUseAssistant || assistantUnlocked || sessionChatAccess;
+  const usingBonusChats = allowAssistant && !isPro && !assistantUnlocked;
   const needsCloudAssistant = isCloudFoodAssistantAvailable();
   const [assistantConsentReady, setAssistantConsentReady] =
     React.useState(false);
@@ -144,11 +165,13 @@ export function FoodAssistantChat(props: {
       .slice(0, 6);
   }, [props.product]);
 
-  const bg = isDark ? "#000000" : "#F3FBF7";
-  const cardBg = isDark ? "#141414" : undefined;
-  const borderColor = isDark ? "#333333" : undefined;
-  const textWhite = isDark ? { color: "#ffffff" as const } : undefined;
-  const textMuted = isDark ? { color: "#a1a1aa" as const } : undefined;
+  const insets = useSafeAreaInsets();
+  const pageBg = isDark ? THEME.darkBg : THEME.bgLightTop;
+  const surface = isDark ? THEME.darkCard : THEME.white;
+  const textPrimary = isDark ? "#f5f5f7" : THEME.darkGrey;
+  const textMuted = isDark ? "#8e8e93" : THEME.mutedGrey;
+  const hairline = isDark ? THEME.borderDark : "#ebebeb";
+  const showStarterChips = messages.length <= 1 && !sending;
 
   React.useEffect(() => {
     if (!props.visible) return;
@@ -158,7 +181,7 @@ export function FoodAssistantChat(props: {
       {
         id: `m0-${productKey}`,
         role: "assistant",
-        text: "Hey — I’m Sprout, your food guide.\n\nAsk me anything about this scan: ingredients, nutrition, whether it fits your diet, or healthier swaps.\n\nTalk naturally — you can say snack, breakfast, or drink when you want swap ideas narrowed down.",
+        text: "Hey — I’m Sprout. Ask about ingredients, nutrition, diet fit, or healthier swaps for this product.",
       },
     ]);
   }, [props.visible, productKey]);
@@ -174,6 +197,10 @@ export function FoodAssistantChat(props: {
   const send = async () => {
     const q = draft.trim();
     if (!q || sending) return;
+    if (!isPro && !assistantUnlocked && bonusChatsRemaining <= 0) {
+      void handleUnlockPro();
+      return;
+    }
     const chatHistory = messages
       .filter((m) => m.role === "user" || m.role === "assistant")
       .filter(
@@ -211,6 +238,9 @@ export function FoodAssistantChat(props: {
         profile: props.profile ?? null,
         reactionSummary,
       });
+      if (!isPro && !assistantUnlocked) {
+        await consumeBonusChat();
+      }
       setMessages((m) =>
         m.map((msg) => (msg.id === pendingId ? { ...msg, text: a } : msg)),
       );
@@ -230,6 +260,8 @@ export function FoodAssistantChat(props: {
     }
   };
 
+  const canSend = draft.trim().length > 0 && !sending;
+
   return (
     <Modal
       visible={props.visible}
@@ -237,38 +269,75 @@ export function FoodAssistantChat(props: {
       onRequestClose={props.onClose}
       presentationStyle="pageSheet"
     >
-      <View className="flex-1" style={{ backgroundColor: bg }}>
+      <View style={{ flex: 1, backgroundColor: pageBg }}>
         <View
-          className="border-b px-4 pt-3 pb-3"
           style={{
-            borderColor: borderColor ?? undefined,
-            backgroundColor: cardBg,
+            paddingTop: Math.max(insets.top, 12),
+            paddingHorizontal: 16,
+            paddingBottom: 14,
+            backgroundColor: surface,
+            borderBottomWidth: 1,
+            borderBottomColor: hairline,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 12,
           }}
         >
-          <View className="flex-row items-center justify-between">
-            <View className="flex-1 flex-row items-center gap-3 pr-3">
-              <FoodBuddyMascot size={50} />
-              <View className="min-w-0 flex-1">
-                <Text
-                  className="font-semibold text-foreground text-lg"
-                  style={textWhite}
-                >
-                  Sprout
-                </Text>
-                <Text
-                  className="text-muted-foreground text-xs"
-                  style={textMuted}
-                >
-                  Your food guide · Not medical advice
-                </Text>
-              </View>
-            </View>
-            <Button variant="ghost" size="sm" onPress={props.onClose}>
-              <Text className="text-foreground" style={textWhite}>
-                Close
-              </Text>
-            </Button>
+          <View
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 14,
+              backgroundColor: isDark
+                ? "rgba(34,197,94,0.16)"
+                : THEME.primaryLight,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <FoodBuddyMascot size={34} />
           </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <RNText
+              style={{
+                color: textPrimary,
+                fontSize: 18,
+                fontWeight: "800",
+                fontFamily: FONT.bold,
+              }}
+            >
+              Sprout
+            </RNText>
+            <RNText
+              style={{
+                color: textMuted,
+                fontSize: 12,
+                marginTop: 2,
+                fontFamily: FONT.regular,
+              }}
+              numberOfLines={1}
+            >
+              {usingBonusChats
+                ? `${bonusChatsRemaining} bonus chat${bonusChatsRemaining === 1 ? "" : "s"} left · Not medical advice`
+                : "Food guide · Not medical advice"}
+            </RNText>
+          </View>
+          <Pressable
+            onPress={props.onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            hitSlop={10}
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 18,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: isDark ? "#2c2c2e" : "#f2f2f2",
+            }}
+          >
+            <X size={18} color={textMuted} strokeWidth={2.4} />
+          </Pressable>
         </View>
 
         {!allowAssistant ? (
@@ -282,47 +351,55 @@ export function FoodAssistantChat(props: {
           >
             <FoodBuddyMascot size={64} animate={false} />
             <View style={{ marginTop: 12 }}>
-              <Crown size={40} color={THEME.primary} strokeWidth={2} />
+              <Crown size={36} color={THEME.primary} strokeWidth={2} />
             </View>
-            <Text
+            <RNText
               style={{
                 fontSize: 20,
-                fontWeight: "700",
-                color: isDark ? "#fff" : "#111",
-                marginTop: 24,
+                fontWeight: "800",
+                fontFamily: FONT.bold,
+                color: textPrimary,
+                marginTop: 20,
                 textAlign: "center",
               }}
             >
-              AI Assistant is a Pro feature
-            </Text>
-            <Text
+              Ask Sprout with Pro — or earn chats
+            </RNText>
+            <RNText
               style={{
                 fontSize: 14,
-                color: isDark ? "#a1a1aa" : "#6b7280",
+                fontFamily: FONT.regular,
+                color: textMuted,
                 marginTop: 8,
                 textAlign: "center",
                 lineHeight: 20,
               }}
             >
-              Upgrade to FoodScan Pro for unlimited AI-powered food questions,
-              full analysis, and more.
-            </Text>
+              Earn chats from quests (+{CHATS_PER_QUEST}) or seals (+
+              {CHATS_PER_SEAL}), or unlock FoodScan Pro for unlimited.
+            </RNText>
             <Pressable
               onPress={() => {
                 void handleUnlockPro();
               }}
               style={{
                 marginTop: 24,
-                backgroundColor: THEME.primary,
+                backgroundColor: "#15803d",
                 paddingVertical: 14,
                 paddingHorizontal: 32,
-                borderRadius: 12,
-                ...THEME.shadowButton,
+                borderRadius: 16,
               }}
             >
-              <Text style={{ color: "#fff", fontSize: 16, fontWeight: "700" }}>
+              <RNText
+                style={{
+                  color: "#fff",
+                  fontSize: 16,
+                  fontWeight: "700",
+                  fontFamily: FONT.bold,
+                }}
+              >
                 Unlock Pro
-              </Text>
+              </RNText>
             </Pressable>
           </View>
         ) : !assistantConsentReady ? (
@@ -331,13 +408,10 @@ export function FoodAssistantChat(props: {
               flex: 1,
               alignItems: "center",
               justifyContent: "center",
-              backgroundColor: bg,
+              backgroundColor: pageBg,
             }}
           >
-            <ActivityIndicator
-              size="large"
-              color={isDark ? "#a1a1aa" : "#71717a"}
-            />
+            <ActivityIndicator size="large" color={THEME.primaryBright} />
           </View>
         ) : needsCloudAssistant && !hasAssistantAiConsent ? (
           <AiThirdPartyConsentPanel
@@ -359,10 +433,14 @@ export function FoodAssistantChat(props: {
           <>
             <ScrollView
               ref={scrollRef}
-              className="flex-1"
-              contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
+              style={{ flex: 1, backgroundColor: pageBg }}
+              contentContainerStyle={{
+                paddingHorizontal: 16,
+                paddingTop: 18,
+                paddingBottom: 20,
+                gap: 12,
+              }}
               keyboardShouldPersistTaps="handled"
-              style={{ backgroundColor: bg }}
             >
               {messages.map((m) => {
                 const isPending =
@@ -371,14 +449,19 @@ export function FoodAssistantChat(props: {
                   return (
                     <View
                       key={m.id}
-                      className="mb-3 max-w-[92%] flex-row items-end gap-2"
-                      style={{ alignSelf: "flex-start" }}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "flex-end",
+                        gap: 8,
+                        alignSelf: "flex-start",
+                        maxWidth: "92%",
+                      }}
                     >
-                      <FoodBuddyMascot size={40} />
+                      <FoodBuddyMascot size={32} />
                       <ChatTypingIndicator
-                        dotColor={isDark ? "#a3a3a3" : "#71717a"}
-                        pillBg={isDark ? "#1c1c1e" : "#f4f4f5"}
-                        borderColor={isDark ? "#3f3f46" : "#e4e4e7"}
+                        dotColor={isDark ? "#a3a3a3" : THEME.primaryBright}
+                        pillBg={surface}
+                        borderColor={hairline}
                       />
                     </View>
                   );
@@ -387,25 +470,40 @@ export function FoodAssistantChat(props: {
                   return (
                     <View
                       key={m.id}
-                      className="mb-3 max-w-[92%] flex-row items-start gap-2"
-                      style={{ alignSelf: "flex-start" }}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "flex-start",
+                        gap: 8,
+                        alignSelf: "flex-start",
+                        maxWidth: "92%",
+                      }}
                     >
-                      <FoodBuddyMascot size={40} animate={false} />
+                      <View style={{ marginTop: 2 }}>
+                        <FoodBuddyMascot size={32} animate={false} />
+                      </View>
                       <View
-                        className="min-w-0 flex-1 rounded-2xl border px-4 py-3"
                         style={{
-                          borderColor: borderColor ?? "#e5e7eb",
-                          backgroundColor: isDark
-                            ? "#1c1c1e"
-                            : (cardBg ?? "#ffffff"),
+                          flexShrink: 1,
+                          backgroundColor: surface,
+                          borderRadius: 20,
+                          borderTopLeftRadius: 6,
+                          paddingHorizontal: 14,
+                          paddingVertical: 12,
+                          ...(isDark
+                            ? { borderWidth: 1, borderColor: hairline }
+                            : THEME.shadowCard),
                         }}
                       >
-                        <Text
-                          className="text-foreground text-sm"
-                          style={[textWhite, { lineHeight: 22 }]}
+                        <RNText
+                          style={{
+                            color: textPrimary,
+                            fontSize: 15,
+                            lineHeight: 22,
+                            fontFamily: FONT.regular,
+                          }}
                         >
                           {m.text}
-                        </Text>
+                        </RNText>
                       </View>
                     </View>
                   );
@@ -413,187 +511,175 @@ export function FoodAssistantChat(props: {
                 return (
                   <View
                     key={m.id}
-                    className="mb-3 max-w-[85%] rounded-2xl border px-4 py-3"
                     style={{
                       alignSelf: "flex-end",
-                      borderColor: "rgba(34,197,94,0.35)",
-                      backgroundColor: "rgba(34,197,94,0.12)",
+                      maxWidth: "85%",
+                      backgroundColor: "#15803d",
+                      borderRadius: 20,
+                      borderTopRightRadius: 6,
+                      paddingHorizontal: 14,
+                      paddingVertical: 12,
                     }}
                   >
-                    <Text
-                      className="text-foreground text-sm"
-                      style={[textWhite, { lineHeight: 22 }]}
+                    <RNText
+                      style={{
+                        color: "#ffffff",
+                        fontSize: 15,
+                        lineHeight: 22,
+                        fontFamily: FONT.regular,
+                      }}
                     >
                       {m.text}
-                    </Text>
+                    </RNText>
                   </View>
                 );
               })}
 
-              <View className="mt-4 w-full">
-                <Text
-                  className="mb-2 text-center text-xs"
-                  style={[textMuted, { fontWeight: "600" }]}
-                >
-                  Suggestions
-                </Text>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    flexWrap: "wrap",
-                    justifyContent: "center",
-                    gap: 8,
-                    alignSelf: "stretch",
-                  }}
-                >
-                  {(
-                    [
-                      [
-                        "Healthier swaps",
-                        "What are some healthier swaps for this product?",
-                      ],
-                      ["Is this vegan?", "Is this vegan?"],
-                      [
-                        "How much sugar?",
-                        "How much sugar is in this per 100g?",
-                      ],
-                      ["Why this score?", "Why is it scored this way?"],
-                    ] as const
-                  ).map(([label, fill]) => (
-                    <Pressable
-                      key={label}
-                      onPress={() => setDraft(fill)}
-                      style={{
-                        borderRadius: 20,
-                        borderWidth: 1,
-                        borderColor: isDark ? "#3f3f46" : "#d4d4d8",
-                        backgroundColor: isDark
-                          ? "#27272a"
-                          : "rgba(255,255,255,0.9)",
-                        paddingHorizontal: 14,
-                        paddingVertical: 8,
-                      }}
-                    >
-                      <Text
-                        className="text-foreground text-sm"
-                        style={[textWhite, { fontSize: 13 }]}
-                      >
-                        {label}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-
-              {quickIngredients.length > 0 ? (
-                <View className="mt-5 w-full">
-                  <Text
-                    className="mb-2 text-center text-xs"
-                    style={[textMuted, { fontWeight: "600" }]}
+              {showStarterChips ? (
+                <View style={{ marginTop: 8, gap: 10 }}>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 8, paddingRight: 8 }}
                   >
-                    Ask about an ingredient
-                  </Text>
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      flexWrap: "wrap",
-                      justifyContent: "center",
-                      gap: 8,
-                      alignSelf: "stretch",
-                    }}
-                  >
-                    {quickIngredients.map((ing: string) => (
+                    {SUGGESTIONS.map(([label, fill]) => (
                       <Pressable
-                        key={ing}
-                        onPress={() => {
-                          setDraft(`What is ${ing}?`);
-                        }}
+                        key={label}
+                        onPress={() => setDraft(fill)}
                         style={{
-                          borderRadius: 20,
-                          borderWidth: 1,
-                          borderColor: isDark ? "#333" : "#d1d5db",
+                          borderRadius: 999,
                           backgroundColor: isDark
-                            ? "#1a1a1a"
-                            : "rgba(243,244,246,0.8)",
-                          paddingHorizontal: 12,
-                          paddingVertical: 6,
+                            ? "rgba(34,197,94,0.14)"
+                            : THEME.primaryLight,
+                          paddingHorizontal: 14,
+                          paddingVertical: 10,
                         }}
                       >
-                        <Text
-                          className="text-foreground text-sm"
-                          style={[textWhite, { fontSize: 13 }]}
+                        <RNText
+                          style={{
+                            color: isDark
+                              ? THEME.primaryBright
+                              : THEME.primary,
+                            fontSize: 13,
+                            fontWeight: "700",
+                            fontFamily: FONT.bold,
+                          }}
                         >
-                          {ing}
-                        </Text>
+                          {label}
+                        </RNText>
                       </Pressable>
                     ))}
-                  </View>
+                  </ScrollView>
+
+                  {quickIngredients.length > 0 ? (
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ gap: 8, paddingRight: 8 }}
+                    >
+                      {quickIngredients.map((ing: string) => (
+                        <Pressable
+                          key={ing}
+                          onPress={() => setDraft(`What is ${ing}?`)}
+                          style={{
+                            borderRadius: 999,
+                            backgroundColor: surface,
+                            paddingHorizontal: 12,
+                            paddingVertical: 9,
+                            borderWidth: 1,
+                            borderColor: hairline,
+                          }}
+                        >
+                          <RNText
+                            style={{
+                              color: textPrimary,
+                              fontSize: 13,
+                              fontWeight: "600",
+                              fontFamily: FONT.semibold,
+                            }}
+                          >
+                            {ing}
+                          </RNText>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                  ) : null}
                 </View>
-              ) : (
-                <Pressable
-                  onPress={() => {
-                    setDraft("What is ");
-                  }}
-                  className="mt-2 rounded-xl border px-4 py-3"
-                  style={{
-                    borderColor: borderColor ?? "#e5e7eb",
-                    backgroundColor: isDark
-                      ? "#1a1a1a"
-                      : "rgba(243,244,246,0.5)",
-                  }}
-                >
-                  <Text className="text-foreground text-sm" style={textWhite}>
-                    Tap to ask: What is [ingredient name]?
-                  </Text>
-                </Pressable>
-              )}
+              ) : null}
             </ScrollView>
 
             <KeyboardAvoidingView
               behavior={Platform.OS === "ios" ? "padding" : undefined}
-              keyboardVerticalOffset={Platform.OS === "ios" ? 20 : 0}
+              keyboardVerticalOffset={Platform.OS === "ios" ? 12 : 0}
             >
               <View
-                className="border-t py-3"
                 style={{
-                  borderColor: borderColor ?? undefined,
-                  backgroundColor: cardBg,
-                  paddingLeft: 28,
-                  paddingRight: 20,
+                  borderTopWidth: 1,
+                  borderTopColor: hairline,
+                  backgroundColor: surface,
+                  paddingHorizontal: 14,
+                  paddingTop: 12,
+                  paddingBottom: Math.max(insets.bottom, 12),
                 }}
               >
-                <View className="flex-row items-end gap-2">
-                  <View className="min-w-0 flex-1">
-                    <Input
-                      value={draft}
-                      onChangeText={setDraft}
-                      placeholder="Ask anything about this product…"
-                      placeholderTextColor={isDark ? "#a1a1aa" : undefined}
-                      onSubmitEditing={send}
-                      returnKeyType="send"
-                      style={
-                        isDark
-                          ? {
-                              color: "#ffffff",
-                              backgroundColor: "#1a1a1a",
-                              borderColor: "#333",
-                            }
-                          : undefined
-                      }
-                    />
-                  </View>
-                  <Button
-                    onPress={send}
-                    className="h-12 px-4"
-                    style={isDark ? { backgroundColor: "#22c55e" } : undefined}
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "flex-end",
+                    gap: 10,
+                    backgroundColor: isDark ? "#2c2c2e" : "#f2f2f2",
+                    borderRadius: 24,
+                    paddingLeft: 16,
+                    paddingRight: 6,
+                    paddingVertical: 6,
+                    minHeight: 52,
+                  }}
+                >
+                  <TextInput
+                    value={draft}
+                    onChangeText={setDraft}
+                    placeholder="Ask about this product…"
+                    placeholderTextColor={textMuted}
+                    onSubmitEditing={() => {
+                      if (canSend) void send();
+                    }}
+                    returnKeyType="send"
+                    multiline
+                    style={{
+                      flex: 1,
+                      color: textPrimary,
+                      fontSize: 16,
+                      fontFamily: FONT.regular,
+                      paddingTop: Platform.OS === "ios" ? 10 : 8,
+                      paddingBottom: Platform.OS === "ios" ? 10 : 8,
+                      maxHeight: 110,
+                    }}
+                  />
+                  <Pressable
+                    onPress={() => void send()}
+                    disabled={!canSend}
+                    accessibilityRole="button"
+                    accessibilityLabel="Send"
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 20,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: canSend ? "#15803d" : hairline,
+                      marginBottom: 1,
+                    }}
                   >
-                    <Text
-                      className="text-primary-foreground"
-                      style={isDark ? { color: "#ffffff" } : undefined}
-                    >
-                      Send
-                    </Text>
-                  </Button>
+                    {sending ? (
+                      <ActivityIndicator color="#fff" size="small" />
+                    ) : (
+                      <ArrowUp
+                        size={20}
+                        color={canSend ? "#fff" : textMuted}
+                        strokeWidth={2.6}
+                      />
+                    )}
+                  </Pressable>
                 </View>
               </View>
             </KeyboardAvoidingView>

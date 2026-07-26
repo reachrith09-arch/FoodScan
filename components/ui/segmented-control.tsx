@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Pressable, View } from "react-native";
 import { Text } from "@/components/ui/text";
+import { THEME } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 export type SegmentedOption<T extends string> = { value: T; label: string };
@@ -26,9 +27,9 @@ export function SegmentedControl<T extends string>({
   selectedTextStyle,
   unselectedTextStyle,
 }: SegmentedControlProps<T>) {
-  const borderColor = isDark ? "#525252" : "#e5e7eb";
-  const selectedBg = "#22c55e";
-  const selectedText = selectedTextStyle ?? { color: "#ffffff" };
+  const borderColor = isDark ? THEME.borderDark : THEME.borderLight;
+  const selectedBg = THEME.primary;
+  const selectedText = selectedTextStyle ?? { color: THEME.white };
 
   return (
     <View

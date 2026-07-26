@@ -5,10 +5,8 @@ import {
   ChevronDown,
   Droplets,
   Flame,
-  Footprints,
   ScanBarcode,
   Sparkles,
-  Sun,
 } from "lucide-react-native";
 import * as React from "react";
 import {
@@ -21,10 +19,10 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppHeader } from "@/components/app-header";
+import { GamificationCard } from "@/components/gamification-card";
 import { Sparkline } from "@/components/graphics/sparkline";
 import {
   ActionTile,
-  GreenHero,
   PageIntro,
   SectionHeader,
   SurfaceCard,
@@ -38,7 +36,10 @@ import {
   getTodayKey,
   getWeeklyReportCard,
 } from "@/lib/analytics";
-import { getTodaySteps } from "@/lib/health-sync";
+import {
+  getGamificationSnapshot,
+  type GamificationSnapshot,
+} from "@/lib/gamification";
 import { getPendingBarcodes } from "@/lib/offline";
 import { syncPendingLookups } from "@/lib/offline-sync";
 import { getPatternHints } from "@/lib/reactions";
@@ -52,7 +53,6 @@ export default function TodayScreen() {
   const isDark = useColorScheme() === "dark";
   const { pageBg, textPrimary, textMuted, divider } = useSurface(isDark);
 
-  const [todayKey, setTodayKey] = React.useState(getTodayKey());
   const [loading, setLoading] = React.useState(true);
   const [today, setToday] = React.useState<Awaited<
     ReturnType<typeof getDailySummary>
@@ -75,19 +75,19 @@ export default function TodayScreen() {
   const [additivesOpen, setAdditivesOpen] = React.useState(false);
   const [todayScanCount, setTodayScanCount] = React.useState(0);
   const [weekScanCount, setWeekScanCount] = React.useState(0);
-  const [todaySteps, setTodaySteps] = React.useState<number | null>(null);
+  const [gamification, setGamification] =
+    React.useState<GamificationSnapshot | null>(null);
 
   const load = React.useCallback(async () => {
     setLoading(true);
     const key = getTodayKey();
-    setTodayKey(key);
-    const [t, s7, w, p, history, steps] = await Promise.all([
+    const [t, s7, w, p, history, game] = await Promise.all([
       getDailySummary(key),
       getLastNDaysSummaries(7),
       getWeeklyReportCard(),
       getHealthProfile(),
       getScanHistory(),
-      getTodaySteps(),
+      getGamificationSnapshot(),
     ]);
     setToday(t);
     setLast7(s7);
@@ -96,7 +96,7 @@ export default function TodayScreen() {
     setRecentScanId(history[0]?.id ?? null);
     setTodayScanCount(countScansOnDay(history, key));
     setWeekScanCount(countScansLastNDays(history, 7));
-    setTodaySteps(steps);
+    setGamification(game);
     const h = await getPatternHints();
     setHints(h);
     const pending = await getPendingBarcodes();
@@ -116,15 +116,6 @@ export default function TodayScreen() {
   );
 
   const upfTrend = last7.map((d) => Math.round(d.ultraProcessedScoreAvg));
-  const todayLabel = React.useMemo(() => {
-    // Recompute when the calendar day key changes.
-    void todayKey;
-    return new Date().toLocaleDateString(undefined, {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    });
-  }, [todayKey]);
 
   const insightCopy =
     last7.length >= 2 &&
@@ -150,118 +141,19 @@ export default function TodayScreen() {
       >
         <PageIntro
           title="How are you eating?"
-          subtitle="Today’s totals and weekly trends"
+          subtitle="Your streak, today’s totals, and weekly trends"
           isDark={isDark}
         />
 
-        <GreenHero isDark={isDark} icon={Sun} style={{ marginBottom: 12 }}>
-          <View>
-            <RNText
-              style={{
-                color: "rgba(255,255,255,0.85)",
-                fontSize: 13,
-                fontWeight: "600",
-              }}
-            >
-              Today · {todayLabel}
-            </RNText>
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "flex-end",
-                justifyContent: "space-between",
-                marginTop: 8,
-              }}
-            >
-              <View>
-                <RNText
-                  style={{
-                    color: THEME.white,
-                    fontSize: 22,
-                    fontWeight: "800",
-                    letterSpacing: -0.4,
-                  }}
-                >
-                  Scans today
-                </RNText>
-                <RNText
-                  style={{
-                    color: THEME.white,
-                    fontSize: 48,
-                    fontWeight: "800",
-                    letterSpacing: -1.5,
-                    lineHeight: 52,
-                    marginTop: 2,
-                  }}
-                >
-                  {loading ? "…" : todayScanCount}
-                </RNText>
-                <RNText
-                  style={{
-                    color: "rgba(255,255,255,0.85)",
-                    fontSize: 13,
-                    fontWeight: "600",
-                    marginTop: 2,
-                  }}
-                >
-                  {weekScanCount} this week
-                </RNText>
-              </View>
-              <View
-                style={{ alignItems: "flex-end", gap: 8, paddingBottom: 4 }}
-              >
-                <View style={{ alignItems: "flex-end" }}>
-                  <RNText
-                    style={{ color: "rgba(255,255,255,0.8)", fontSize: 12 }}
-                  >
-                    Est. kcal
-                  </RNText>
-                  <RNText
-                    style={{
-                      color: THEME.white,
-                      fontSize: 22,
-                      fontWeight: "800",
-                      marginTop: 2,
-                    }}
-                  >
-                    {today ? Math.round(today.caloriesKcalTotal) : "–"}
-                  </RNText>
-                </View>
-                <View style={{ alignItems: "flex-end" }}>
-                  <RNText
-                    style={{ color: "rgba(255,255,255,0.8)", fontSize: 12 }}
-                  >
-                    Est. sodium
-                  </RNText>
-                  <RNText
-                    style={{
-                      color: THEME.white,
-                      fontSize: 18,
-                      fontWeight: "700",
-                      marginTop: 2,
-                    }}
-                  >
-                    {today ? Math.round(today.sodiumMgTotal) : "–"}
-                  </RNText>
-                </View>
-              </View>
-            </View>
-          </View>
-        </GreenHero>
+        {gamification ? (
+          <GamificationCard snapshot={gamification} isDark={isDark} />
+        ) : loading ? (
+          <SurfaceCard isDark={isDark} style={{ marginBottom: 16 }}>
+            <ActivityIndicator color={THEME.primaryBright} />
+          </SurfaceCard>
+        ) : null}
 
         <SectionHeader title="Today" isDark={isDark} />
-        <RNText
-          style={{
-            color: textMuted,
-            fontSize: 12,
-            marginTop: -4,
-            marginBottom: 10,
-            lineHeight: 16,
-          }}
-        >
-          Totals use each product’s serving when known; otherwise ~per 100g per
-          scan — not a full food diary.
-        </RNText>
 
         {loading && !today ? (
           <SurfaceCard isDark={isDark} style={{ marginBottom: 16 }}>
@@ -297,15 +189,7 @@ export default function TodayScreen() {
                 isDark={isDark}
                 style={{ flex: 1 }}
               />
-              {todaySteps != null ? (
-                <ActionTile
-                  label={todaySteps.toLocaleString()}
-                  sub="Steps today"
-                  icon={Footprints}
-                  isDark={isDark}
-                  style={{ flex: 1 }}
-                />
-              ) : recentScanId ? (
+              {recentScanId ? (
                 <Pressable
                   onPress={() => router.push(`/results/${recentScanId}`)}
                   style={{

@@ -11,7 +11,11 @@ import { THEME } from "@/lib/theme";
 
 const OPENAI_PRIVACY = "https://openai.com/policies/privacy-policy";
 
-export type AiConsentVariant = "assistant" | "meal_vision" | "label_ocr";
+export type AiConsentVariant =
+  | "assistant"
+  | "meal_vision"
+  | "label_ocr"
+  | "receipt_ocr";
 
 export function AiThirdPartyConsentPanel(props: {
   variant: AiConsentVariant;
@@ -31,14 +35,18 @@ export function AiThirdPartyConsentPanel(props: {
       ? "Meal photo & AI"
       : variant === "label_ocr"
         ? "Label photo & AI"
-        : "Sprout & AI";
+        : variant === "receipt_ocr"
+          ? "Receipt photo & AI"
+          : "Sprout & AI";
 
   const what =
     variant === "meal_vision"
       ? "What we send: your meal photo for vision analysis."
       : variant === "label_ocr"
         ? "What we send: your packaged-food label photo so AI can read ingredients and nutrition facts (OCR)."
-        : "What we send: your messages, recent chat, and context from this scan (product details, scores, and optional health profile or reaction notes when relevant).";
+        : variant === "receipt_ocr"
+          ? "What we send: your grocery receipt photo so AI can read store name and food line items (OCR)."
+          : "What we send: your messages, recent chat, and context from this scan (product details, scores, and optional health profile or reaction notes when relevant).";
 
   const who =
     "Who receives it: OpenAI, LLC (United States). Data may go to OpenAI directly from this app and/or through our Supabase-hosted backend first, depending on your app configuration.";

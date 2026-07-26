@@ -1,6 +1,6 @@
 import { useFocusEffect } from "@react-navigation/native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { AlertTriangle, Info, ShieldAlert } from "lucide-react-native";
+import { AlertTriangle, Info, ShieldAlert, Sparkles } from "lucide-react-native";
 import * as React from "react";
 import { Pressable, Text as RNText, useColorScheme, View } from "react-native";
 import { FoodAssistantChat } from "@/components/food-assistant-chat";
@@ -35,6 +35,7 @@ export default function HealthScreen() {
   const {
     isPro,
     showPaywall,
+    restorePurchases,
     refresh: refreshSubscription,
   } = useSubscription();
   const { result, loading } = useScanResult(id);
@@ -64,13 +65,21 @@ export default function HealthScreen() {
     return (
       <ProFeaturePaywall
         title="Health insights"
-        subtitle="Personalized feedback based on your allergies, conditions, and goals"
-        featureName="Health insights"
-        description="Upgrade to FoodScan Pro for personalized health insights, allergy alerts, and more."
+        subtitle="See how this product fits your allergies, conditions, and goals."
+        icon={Sparkles}
+        benefits={[
+          "Personalized risk notes for your profile",
+          "Allergy and condition alerts",
+          "Clear explanations tied to your goals",
+        ]}
         onClose={() => router.back()}
         onUnlock={async () => {
-          const purchased = await showPaywall();
-          if (purchased) refreshSubscription();
+          await showPaywall();
+          await refreshSubscription();
+        }}
+        onRestore={async () => {
+          await restorePurchases();
+          await refreshSubscription();
         }}
       />
     );

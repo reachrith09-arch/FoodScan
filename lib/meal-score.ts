@@ -119,21 +119,34 @@ export function parsePortionToGrams(text: string): number | null {
   return null;
 }
 
+/** Oils, sauces, and condiments — liquid-ish but not beverages (no DRINK badge / 250ml default). */
+const COOKING_LIQUID_RE =
+  /\b(sauce|dressing|oil|mayo|mayonnaise|ketchup|mustard|gravy|pesto|salsa|chutney|paste|marinade|vinaigrette|aioli|relish|butter|ghee|vinegar|syrup|honey|broth|stock|soup|heavy cream|sour cream|whipped cream|cream cheese|whipping cream|double cream|single cream|cooking cream)\b/i;
+
+const BEVERAGE_RE =
+  /\b(juice|milk|water|soda|cola|coffee|tea|latte|cappuccino|espresso|smoothie|shake|beer|wine|cocktail|lemonade|drink|beverage|kombucha|kefir|protein shake|energy drink|sports drink|coconut water|almond milk|oat milk|soy milk|rice milk|hot chocolate|cider|matcha|frappe|frappuccino|bubble tea|boba)\b/i;
+
+/** True for beverages people drink — not sauces, oils, or creamy pasta dishes. */
+export function looksLikeBeverage(name: string): boolean {
+  const n = name.trim();
+  if (!n) return false;
+  if (COOKING_LIQUID_RE.test(n)) return false;
+  return BEVERAGE_RE.test(n);
+}
+
+/** Prefer name heuristics so model/UI never tags tomato sauce as a drink. */
+export function coerceIsDrink(name: string, modelIsDrink = false): boolean {
+  if (COOKING_LIQUID_RE.test(name)) return false;
+  if (looksLikeBeverage(name)) return true;
+  return modelIsDrink;
+}
+
 /**
  * Returns a sensible default portion string for a given food name.
  * Drinks get "250ml" (1 glass), foods get "1 serving".
  */
 export function defaultPortionForFood(name: string): string {
-  const n = name.toLowerCase();
-  const drinkKeywords = [
-    "juice", "milk", "water", "soda", "cola", "coffee", "tea", "latte",
-    "cappuccino", "espresso", "smoothie", "shake", "beer", "wine", "cocktail",
-    "lemonade", "drink", "beverage", "broth", "stock", "soup", "kombucha",
-    "kefir", "yogurt drink", "protein shake", "energy drink", "sports drink",
-    "orange juice", "apple juice", "coconut water", "almond milk", "oat milk",
-    "soy milk", "rice milk", "cream", "syrup",
-  ];
-  if (drinkKeywords.some((kw) => n.includes(kw))) return "250ml";
+  if (looksLikeBeverage(name)) return "250ml";
   return "1 serving";
 }
 

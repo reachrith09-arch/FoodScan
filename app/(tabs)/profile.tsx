@@ -173,8 +173,8 @@ export default function ProfileScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <PageIntro
-          title="Who are you feeding?"
-          subtitle="Personalize scores and alerts for your body"
+          title="About you"
+          subtitle="So scores and alerts match your body"
           isDark={isDark}
         />
 

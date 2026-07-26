@@ -51,32 +51,12 @@ export default function LabelPickScreen() {
       )
       .then(async (list) => {
         if (!cancelled) {
-          if (list.length === 0) {
-            const profile = await getHealthProfile().catch(() => null);
-            const fallback = await searchProductsUnified("", {
-              pageSize: 30,
-              countryCode: profile?.countryCode,
-            });
-            setProducts(fallback);
-          } else {
-            setProducts(list);
-          }
+          setProducts(list);
         }
       })
       .catch((e) => {
         console.error("[LabelPick] search error:", e);
-        if (!cancelled) {
-          getHealthProfile()
-            .then((profile) =>
-              searchProductsUnified("", { pageSize: 30, countryCode: profile?.countryCode })
-            )
-            .then((fallback) => {
-              if (!cancelled) setProducts(fallback);
-            })
-            .catch(() => {
-              if (!cancelled) setProducts([]);
-            });
-        }
+        if (!cancelled) setProducts([]);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

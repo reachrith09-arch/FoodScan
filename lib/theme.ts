@@ -1,33 +1,47 @@
 /**
- * FoodScan app theme: greens, white, light gray.
+ * FoodScan soft-utility theme — airy neutrals (Cal AI / Fixtured / Calm refs),
+ * with restrained FoodScan green used only for primary actions.
  */
 export const THEME = {
-  /** Primary green for buttons, active tab (slightly more saturated) */
+  /** Primary green for buttons, active tab, heroes */
   primary: "#15803d",
-  /** Brighter green for gradient start */
-  primaryBright: "#22c55e",
-  /** Darker green for gradient end */
+  /** Accent green for icons / links */
+  primaryBright: "#16a34a",
+  /** Darker green for pressed states */
   primaryDark: "#166534",
-  /** Light pastel green background */
-  bgLight: "#e8f7ef",
-  /** Slightly lighter at top for gradient */
-  bgLightTop: "#f0fdf4",
-  /** Header / card light */
-  cardLight: "#f7fcf9",
-  /** Dark forest green for headings and logo */
-  darkGrey: "#14532d",
-  /** Muted grey for secondary text */
-  mutedGrey: "#6b7280",
-  /** Border light */
-  borderLight: "#d1fae5",
-  /** Lighter green for subtle backgrounds */
-  primaryLight: "rgba(34, 197, 94, 0.25)",
-  darkBg: "#000000",
-  darkCard: "#0a0a0a",
-  borderDark: "#525252",
+  /** Soft light-gray page canvas */
+  bgLight: "#f2f2f2",
+  /** Near-white page top */
+  bgLightTop: "#f7f7f7",
+  /** Floating white cards / header */
+  cardLight: "#ffffff",
+  /** Near-black for primary text */
+  darkGrey: "#111111",
+  /** Secondary labels */
+  mutedGrey: "#8e8e93",
+  /** Hairline only — prefer shadow separation */
+  borderLight: "#ebebeb",
+  /** Soft green wash */
+  primaryLight: "rgba(21, 128, 61, 0.10)",
+  /** Calm-like deep charcoal */
+  darkBg: "#111111",
+  darkCard: "#1c1c1e",
+  borderDark: "#2c2c2e",
   white: "#ffffff",
-  /** Soft shadow for cards */
-  shadowCard: { shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 3 },
-  /** Softer shadow for buttons */
-  shadowButton: { shadowColor: "#15803d", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.25, shadowRadius: 8, elevation: 4 },
+  /** Soft card lift (Cal AI style) */
+  shadowCard: {
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    elevation: 3,
+  },
+  /** Soft button lift — no green glow */
+  shadowButton: {
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 2,
+  },
 } as const;

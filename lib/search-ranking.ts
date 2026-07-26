@@ -35,13 +35,40 @@ const GENERIC_WORDS = new Set([
   "sauce", "product", "item", "thing", "something", "anything", "breakfast", "lunch", "dinner",
   "bar", "bars", "granola", "chocolate", "organic", "dark", "milk", "cereal", "coffee", "tea",
   "bread", "bacon", "yogurt", "cheese", "butter", "eggs", "rice", "pasta", "nuts", "fruit",
-  "apple", "banana", "orange", "the", "a", "an", "of", "and", "or",
+  "the", "a", "an", "of", "and", "or",
 ]);
+
+/**
+ * Single-ingredient / produce terms — rank by name match, not popularity,
+ * so "Apple" returns apples ahead of apple oat bars.
+ */
+const WHOLE_FOOD_QUERIES = new Set([
+  "apple", "apples", "banana", "bananas", "orange", "oranges", "grape", "grapes",
+  "strawberry", "strawberries", "blueberry", "blueberries", "raspberry", "raspberries",
+  "mango", "mangoes", "peach", "peaches", "pear", "pears", "watermelon", "pineapple",
+  "avocado", "avocadoes", "tomato", "tomatoes", "carrot", "carrots", "broccoli",
+  "spinach", "lettuce", "cucumber", "potato", "potatoes", "onion", "onions",
+  "egg", "eggs", "chicken", "salmon", "tuna", "beef", "turkey", "shrimp",
+  "rice", "oats", "oatmeal", "quinoa", "lentils", "beans", "chickpeas",
+  "yogurt", "yoghurt", "milk", "butter", "cheese", "bread", "pasta",
+  "almonds", "walnuts", "cashews", "peanuts", "honey", "olive oil",
+]);
+
+/** True when the user is looking for a simple whole food, not a branded SKU. */
+export function isWholeFoodQuery(query: string): boolean {
+  const q = normalizeText(query);
+  if (!q) return false;
+  if (WHOLE_FOOD_QUERIES.has(q)) return true;
+  const words = q.split(/\s+/).filter(Boolean);
+  return words.length === 1 && WHOLE_FOOD_QUERIES.has(words[0]!);
+}
 
 /** Detect if query is generic (low specificity). */
 export function isGenericQuery(query: string): boolean {
   const q = normalizeText(query);
   if (!q || q.length < 2) return true;
+  // Whole foods are specific intents — don't popularity-sort them.
+  if (isWholeFoodQuery(q)) return false;
   const words = q.split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
   const allGeneric = words.every((w) => w.length < 3 || GENERIC_WORDS.has(w));
@@ -74,17 +101,65 @@ function levenshtein(a: string, b: string): number {
 export function computeSimilarityScore(product: ProductResult, query: string): number {
   const q = normalizeText(query);
   if (!q) return 0;
-  const name = (product.product_name ?? "") + " " + (product.product_name_en ?? "");
+  const nameRaw = product.product_name ?? "";
+  const nameEnRaw = product.product_name_en ?? "";
+  const name = `${nameRaw} ${nameEnRaw}`;
+  const nameNorm = normalizeText(nameRaw);
+  const nameEnNorm = normalizeText(nameEnRaw);
   const brand = product.brands ?? "";
   const generic = (product.generic_name ?? "") + " " + (product.generic_name_en ?? "");
   const categories = (product.categories_tags ?? []).join(" ");
   const searchable = [name, brand, generic, categories].filter(Boolean).join(" ").toLowerCase();
   const searchNorm = normalizeText(searchable);
   const qNorm = normalizeText(q);
+  const wholeFood = isWholeFoodQuery(q);
 
   let score = 0;
   const qCompact = compact(q);
   const searchCompact = compact(searchable);
+
+  // Exact / near-exact product name (e.g. "Apple" → "Apple", "Fresh apples")
+  if (nameNorm === qNorm || nameEnNorm === qNorm) score += 220;
+  else if (
+    nameNorm === `${qNorm}s` ||
+    nameEnNorm === `${qNorm}s` ||
+    nameNorm === qNorm.replace(/s$/, "") ||
+    nameEnNorm === qNorm.replace(/s$/, "")
+  ) {
+    score += 200;
+  } else if (
+    nameNorm.startsWith(`${qNorm} `) ||
+    nameEnNorm.startsWith(`${qNorm} `) ||
+    nameNorm === `fresh ${qNorm}` ||
+    nameEnNorm === `fresh ${qNorm}`
+  ) {
+    score += 160;
+  }
+
+  // Prefer short whole-food names over "Apple & Raisin Oat Bar"
+  if (wholeFood) {
+    const primary = nameNorm || nameEnNorm;
+    const wordCount = primary.split(/\s+/).filter(Boolean).length;
+    if (primary.includes(qNorm) && wordCount <= 2) score += 90;
+    else if (primary.includes(qNorm) && wordCount <= 4) score += 40;
+    // Soft preference for produce / fresh categories
+    const cat = categories.toLowerCase();
+    if (
+      /fresh|fruit|vegetable|produce|en:fruits|en:vegetables|en:eggs|en:milks/.test(
+        cat,
+      )
+    ) {
+      score += 50;
+    }
+    // Penalize bars/juices/candies when user asked for the whole food
+    if (
+      /\b(bar|bars|juice|candy|cake|cookie|biscuit|chips|soda|drink)\b/.test(
+        primary,
+      )
+    ) {
+      score -= 60;
+    }
+  }
 
   // Exact match (highest)
   if (searchNorm.includes(qNorm) || searchCompact.includes(qCompact) || qCompact.includes(searchCompact.split(" ")[0] ?? "")) {
@@ -182,6 +257,7 @@ export interface RankOptions {
 /**
  * Rank and sort products. Uses similarity + brandBoost + countryBoost.
  * For generic queries, prioritizes popularity first.
+ * Drops low-similarity hits for specific queries so unrelated popular items never win.
  */
 export function rankProducts(
   products: ProductResult[],
@@ -190,6 +266,8 @@ export function rankProducts(
   const { queryText, brandText, countryCode, pageSize = 30 } = options;
   const generic = isGenericQuery(queryText);
   const hasBrand = Boolean(brandText?.trim());
+  /** Minimum similarity for a specific (non-generic) query to keep a result. */
+  const MIN_SIM = generic ? 0 : 35;
 
   const scored = products.map((p) => {
     const sim = computeSimilarityScore(p, queryText);
@@ -203,15 +281,24 @@ export function rankProducts(
     return { product: p, score: total, sim, brandBoost, countryBoost, popularity };
   });
 
+  const relevant = scored.filter((x) => {
+    if (generic) return x.score > 0 || x.popularity > 0;
+    return x.sim >= MIN_SIM || x.brandBoost >= 40;
+  });
+
+  const pool = relevant.length > 0 ? relevant : (generic ? scored : []);
+
   const byScore = generic
-    ? [...scored].sort((a, b) => {
+    ? [...pool].sort((a, b) => {
         if (b.popularity !== a.popularity) return b.popularity - a.popularity;
         return b.score - a.score;
       })
-    : [...scored].sort((a, b) => b.score - a.score);
+    : [...pool].sort((a, b) => b.score - a.score || b.sim - a.sim);
 
   const productsOnly = byScore.map((x) => x.product);
-  const result = generic ? applyPopularityTieBreak(productsOnly, countryCode).slice(0, pageSize) : productsOnly.slice(0, pageSize);
+  const result = generic
+    ? applyPopularityTieBreak(productsOnly, countryCode).slice(0, pageSize)
+    : productsOnly.slice(0, pageSize);
 
   if (DEBUG && result.length > 0) {
     log("rankProducts:", {
@@ -220,6 +307,7 @@ export function rankProducts(
       countryCode: countryCode ?? "(none)",
       generic,
       candidates: products.length,
+      kept: pool.length,
       top10: byScore.slice(0, 10).map((x) => ({
         name: x.product.product_name?.slice(0, 30),
         score: Math.round(x.score),

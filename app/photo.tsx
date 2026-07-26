@@ -26,6 +26,7 @@ import { SproutHeroLoader } from "@/components/sprout-hero-loader";
 import { Button } from "@/components/ui/button.native";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
+import { useSurface } from "@/components/ui-surface";
 import {
   getAiThirdPartySharingConsent,
   setAiThirdPartySharingConsent,
@@ -35,6 +36,7 @@ import {
   computeMealScore,
   defaultPortionForFood,
   getMergedMealProduct,
+  looksLikeBeverage,
   type MealItem,
   parsePortionToGrams,
 } from "@/lib/meal-score";
@@ -179,10 +181,12 @@ export default function PhotoScreen() {
 
   const isDark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
+  const surface = useSurface(isDark);
   const bgColor = isDark ? THEME.darkBg : THEME.bgLightTop;
-  const cardBg = isDark ? THEME.darkCard : THEME.white;
-  const borderColor = isDark ? THEME.borderDark : THEME.borderLight;
-  const textColor = isDark ? "#f4f4f5" : THEME.darkGrey;
+  const cardBg = surface.cardBg;
+  const borderColor = surface.border;
+  const textColor = surface.textPrimary;
+  const inputBg = surface.inputBg;
 
   // ── AI recognition ───────────────────────────────────────────────────────────
 
@@ -868,23 +872,11 @@ export default function PhotoScreen() {
                 lineHeight: 19,
               }}
             >
-              Photo AI is off: add{" "}
-              <Text style={{ fontWeight: "700" }}>
-                EXPO_PUBLIC_OPENAI_API_KEY
-              </Text>{" "}
-              or{" "}
-              <Text style={{ fontWeight: "700" }}>
-                EXPO_PUBLIC_SUPABASE_URL
-              </Text>{" "}
-              +{" "}
-              <Text style={{ fontWeight: "700" }}>
-                EXPO_PUBLIC_SUPABASE_ANON_KEY
-              </Text>{" "}
-              to <Text style={{ fontWeight: "700" }}>.env</Text> or Doppler,
-              then restart Metro with{" "}
-              <Text style={{ fontWeight: "700" }}>--clear</Text>. Rebuild the
-              dev client after changing{" "}
-              <Text style={{ fontWeight: "700" }}>app.config</Text>.
+              Photo AI isn’t configured in this build. Run{" "}
+              <Text style={{ fontWeight: "700" }}>pnpm env:sync</Text> then{" "}
+              <Text style={{ fontWeight: "700" }}>pnpm start:clear</Text>{" "}
+              (or <Text style={{ fontWeight: "700" }}>pnpm start:doppler:clear</Text>
+              ). You can still confirm the meal manually below.
             </Text>
           </View>
         ) : null}
@@ -926,12 +918,12 @@ export default function PhotoScreen() {
         <View
           style={[
             styles.mealCard,
-            { backgroundColor: isDark ? "#27272a" : "#f4f4f5", borderColor },
+            { backgroundColor: cardBg, borderColor },
           ]}
         >
           <Text
             style={{
-              color: THEME.mutedGrey,
+              color: surface.textMuted,
               fontSize: 12,
               marginBottom: 6,
               fontWeight: "600",
@@ -944,16 +936,20 @@ export default function PhotoScreen() {
             onChangeText={setDishSummary}
             placeholder="Meal name"
             editable={!loading}
+            multiline
+            numberOfLines={3}
+            textAlignVertical="top"
+            className="native:h-auto h-auto"
             style={[
               styles.input,
               styles.mealNameInput,
-              isDark && {
-                borderColor: THEME.borderDark,
-                color: "#f4f4f5",
-                backgroundColor: "#1a1a1a",
+              {
+                borderColor,
+                backgroundColor: inputBg,
+                color: textColor,
               },
             ]}
-            placeholderTextColor={isDark ? "#71717a" : undefined}
+            placeholderTextColor={surface.textMuted}
           />
         </View>
 
@@ -1005,33 +1001,44 @@ export default function PhotoScreen() {
             ]}
           >
             <View style={styles.ingredientNameRow}>
-              <Input
-                value={f.name}
-                onChangeText={(text) => {
-                  const isDrinkGuess = defaultPortionForFood(text) === "250ml";
-                  const newPortion =
-                    f.portion === "" ? defaultPortionForFood(text) : f.portion;
-                  updateFood(f.id, {
-                    name: text,
-                    isDrink: isDrinkGuess,
-                    portion: newPortion,
-                  });
-                }}
-                placeholder="Ingredient name"
-                editable={!loading}
-                style={[
-                  styles.input,
-                  styles.ingredientNameInput,
-                  isDark && { borderColor: THEME.borderDark, color: "#f4f4f5" },
-                ]}
-              />
+              <View style={styles.ingredientNameWrap}>
+                <Input
+                  value={f.name}
+                  onChangeText={(text) => {
+                    const isDrinkGuess = looksLikeBeverage(text);
+                    const newPortion =
+                      f.portion === "" ? defaultPortionForFood(text) : f.portion;
+                    updateFood(f.id, {
+                      name: text,
+                      isDrink: isDrinkGuess,
+                      portion: newPortion,
+                    });
+                  }}
+                  placeholder="Ingredient name"
+                  editable={!loading}
+                  className="native:h-11 h-11"
+                  style={[
+                    styles.input,
+                    styles.ingredientNameInput,
+                    {
+                      borderColor,
+                      backgroundColor: inputBg,
+                      color: textColor,
+                    },
+                  ]}
+                  placeholderTextColor={surface.textMuted}
+                />
+              </View>
               <Pressable
                 onPress={() => removeFood(f.id)}
-                style={styles.trashBesideName}
+                style={[
+                  styles.trashBesideName,
+                  { backgroundColor: inputBg, borderColor },
+                ]}
                 hitSlop={10}
                 accessibilityLabel="Remove ingredient"
               >
-                <Trash2 size={20} color={THEME.mutedGrey} />
+                <Trash2 size={18} color={surface.textMuted} />
               </Pressable>
             </View>
             <View style={styles.badgeRow}>
@@ -1039,12 +1046,17 @@ export default function PhotoScreen() {
                 <View
                   style={[
                     styles.drinkTag,
-                    { backgroundColor: isDark ? "#1e3a5f" : "#dbeafe" },
+                    {
+                      backgroundColor: isDark
+                        ? "rgba(34,197,94,0.15)"
+                        : THEME.bgLightTop,
+                      borderColor: isDark ? "#166534" : THEME.borderLight,
+                    },
                   ]}
                 >
                   <Text
                     style={{
-                      color: "#2563eb",
+                      color: THEME.primary,
                       fontSize: 11,
                       fontWeight: "600",
                     }}
@@ -1064,11 +1076,17 @@ export default function PhotoScreen() {
                 f.isDrink ? "e.g. 250ml, 1 can, 1 glass" : PORTION_PLACEHOLDER
               }
               editable={!loading}
+              className="native:h-11 h-11"
               style={[
                 styles.input,
                 styles.portionInput,
-                isDark && { borderColor: THEME.borderDark, color: "#f4f4f5" },
+                {
+                  borderColor,
+                  backgroundColor: inputBg,
+                  color: textColor,
+                },
               ]}
+              placeholderTextColor={surface.textMuted}
             />
           </View>
         ))}
@@ -1089,21 +1107,6 @@ export default function PhotoScreen() {
         </Pressable>
 
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-        <Button
-          style={[
-            styles.searchScoreBtn,
-            THEME.shadowButton,
-            !canCalculate && { opacity: 0.5 },
-          ]}
-          onPress={calculateMealScore}
-          disabled={!canCalculate}
-        >
-          <Search size={18} color="#fff" style={{ marginRight: 8 }} />
-          <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
-            Get health score
-          </Text>
-        </Button>
       </>
     );
   };
@@ -1246,7 +1249,9 @@ export default function PhotoScreen() {
           style={{ flex: 1 }}
           contentContainerStyle={{
             paddingTop: 16,
-            paddingBottom: Math.max(insets.bottom, 16) + 16,
+            paddingBottom:
+              Math.max(insets.bottom, 16) +
+              (step === "review" ? 100 : 16),
           }}
           keyboardShouldPersistTaps="handled"
         >
@@ -1257,6 +1262,46 @@ export default function PhotoScreen() {
             {step === "calculating" && renderCalculatingStep()}
           </View>
         </ScrollView>
+
+        {step === "review" ? (
+          <View
+            style={[
+              styles.scoreFooter,
+              {
+                backgroundColor: bgColor,
+                borderTopColor: borderColor,
+                paddingBottom: Math.max(insets.bottom, 12),
+              },
+            ]}
+          >
+            <Pressable
+              onPress={() => void calculateMealScore()}
+              disabled={!canCalculate}
+              accessibilityRole="button"
+              accessibilityLabel="Get health score"
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: THEME.primary,
+                paddingVertical: 18,
+                paddingHorizontal: 24,
+                borderRadius: 16,
+                opacity: canCalculate ? 1 : 0.45,
+                shadowColor: THEME.primary,
+                shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: 0.25,
+                shadowRadius: 8,
+                elevation: 4,
+              }}
+            >
+              <Search size={18} color="#fff" style={{ marginRight: 8 }} />
+              <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
+                Get health score
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
       </View>
       {visionConsentModal}
     </>
@@ -1387,15 +1432,19 @@ const styles = StyleSheet.create({
   },
 
   mealCard: {
-    padding: 14,
-    borderRadius: 12,
+    padding: 16,
+    borderRadius: 20,
     borderWidth: 1,
     marginBottom: 14,
   },
   mealNameInput: {
-    minHeight: 46,
+    minHeight: 52,
+    paddingTop: 12,
+    paddingBottom: 12,
+    paddingHorizontal: 14,
     fontSize: 16,
     fontWeight: "600",
+    lineHeight: 22,
   },
   ingredientsSectionTitle: {
     fontSize: 15,
@@ -1404,8 +1453,8 @@ const styles = StyleSheet.create({
     marginBottom: 0,
   },
   ingredientBlock: {
-    padding: 12,
-    borderRadius: 12,
+    padding: 14,
+    borderRadius: 20,
     borderWidth: 1,
     marginBottom: 10,
     gap: 8,
@@ -1415,14 +1464,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  ingredientNameInput: {
+  ingredientNameWrap: {
     flex: 1,
-    minHeight: 44,
     minWidth: 0,
+  },
+  ingredientNameInput: {
+    width: "100%",
+    minHeight: 44,
+    paddingHorizontal: 14,
   },
   trashBesideName: {
     padding: 10,
-    borderRadius: 10,
+    borderRadius: 12,
+    borderWidth: 1,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -1435,7 +1489,8 @@ const styles = StyleSheet.create({
   drinkTag: {
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: 8,
+    borderWidth: 1,
   },
   badgeRow: {
     flexDirection: "row",
@@ -1455,8 +1510,14 @@ const styles = StyleSheet.create({
   badgeDot: { width: 6, height: 6, borderRadius: 3 },
   badgeText: { fontSize: 12, fontWeight: "600" },
 
-  input: { borderWidth: 1, borderRadius: 10 },
-  portionInput: { minHeight: 40 },
+  input: {
+    borderWidth: 1,
+    borderRadius: 14,
+  },
+  portionInput: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+  },
 
   addBtn: {
     flexDirection: "row",
@@ -1471,14 +1532,10 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
 
-  searchScoreBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: THEME.primary,
-    paddingVertical: 18,
-    borderRadius: 14,
-    marginTop: 8,
+  scoreFooter: {
+    borderTopWidth: 1,
+    paddingHorizontal: 16,
+    paddingTop: 12,
   },
 
   recognizingLabel: {

@@ -4,6 +4,7 @@
  */
 
 import { env } from "@/env";
+import { coerceIsDrink } from "@/lib/meal-score";
 import { visionDataUrlForOpenAI } from "@/lib/vision-image";
 
 export interface RecognizedFood {
@@ -36,7 +37,7 @@ dishSummary (required):
 
 items (required): array of ${6}–${18} objects (use up to ${MAX_COMPONENTS} if needed). Each object has:
 - "name": specific ingredient or component (e.g. "penne pasta", "tomato marinara sauce", "grated parmesan", "fresh basil", "olive oil", "garlic" — NEVER a single vague row like "pasta dish" for the whole plate).
-- "isDrink": boolean — true for beverages; true for pourable sauces/dressings used as a component.
+- "isDrink": boolean — true ONLY for beverages people drink (water, juice, soda, coffee, tea, milk, smoothie, beer, wine, etc.). false for sauces, oils, dressings, soups, broths, and all solid/food components.
 - "confidence": integer 0–100 — higher when clearly visible; use roughly 45–72 for components inferred only from typical recipes for this dish type.
 - "portionRatio": float 0.0–1.0 — estimated share of the meal by volume/weight; all items must sum to 1.0.
 - "isBlended": boolean — true only if physically inseparable (smoothie, pureed soup). Pasta + sauce on a plate: false for each component.
@@ -50,14 +51,15 @@ Rules:
 - Do not repeat the dishSummary as the only item; break it into components.
 - If the image is unclear, still propose your best dishSummary and reasonable typical components with moderate confidence.
 - portionRatios must sum to 1.0.
+- Never set isDrink true for sauce, oil, dressing, gravy, pesto, or similar cooking liquids.
 
 Example:
 {"dishSummary":"Penne pasta in tomato sauce with herbs","items":[
   {"name":"penne pasta","isDrink":false,"confidence":92,"portionRatio":0.38,"isBlended":false},
-  {"name":"tomato marinara sauce","isDrink":true,"confidence":88,"portionRatio":0.28,"isBlended":false},
+  {"name":"tomato marinara sauce","isDrink":false,"confidence":88,"portionRatio":0.28,"isBlended":false},
   {"name":"fresh basil","isDrink":false,"confidence":78,"portionRatio":0.05,"isBlended":false},
   {"name":"grated parmesan cheese","isDrink":false,"confidence":65,"portionRatio":0.08,"isBlended":false},
-  {"name":"olive oil","isDrink":true,"confidence":58,"portionRatio":0.06,"isBlended":false},
+  {"name":"olive oil","isDrink":false,"confidence":58,"portionRatio":0.06,"isBlended":false},
   {"name":"garlic","isDrink":false,"confidence":52,"portionRatio":0.04,"isBlended":false},
   {"name":"salt","isDrink":false,"confidence":48,"portionRatio":0.03,"isBlended":false},
   {"name":"black pepper","isDrink":false,"confidence":45,"portionRatio":0.02,"isBlended":false},
@@ -90,7 +92,7 @@ function normalizeFoodsList(raw: unknown[]): RecognizedFood[] {
       if (!name) return null;
       return {
         name,
-        isDrink: Boolean(f.isDrink),
+        isDrink: coerceIsDrink(name, Boolean(f.isDrink)),
         confidence: Math.min(
           100,
           Math.max(0, Math.round(Number(f.confidence) || 70)),

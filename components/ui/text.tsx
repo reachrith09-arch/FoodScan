@@ -1,9 +1,10 @@
 import * as Slot from "@rn-primitives/slot";
 import * as React from "react";
 import { Text as RNText } from "react-native";
-import { cn } from "@/lib/utils";
+import { FONT } from "@/lib/typography";
 import type { TextSizeVariant } from "@/lib/use-settings";
 import { useFontSizeOptional } from "@/lib/use-settings";
+import { cn } from "@/lib/utils";
 
 const TextClassContext = React.createContext<string | undefined>(undefined);
 
@@ -35,7 +36,11 @@ function Text({
   return (
     <Component
       className={cn("font-sans text-foreground text-lg", textClass, className)}
-      style={scaledFontSize != null ? [style, { fontSize: scaledFontSize }] : style}
+      style={[
+        { fontFamily: FONT.regular },
+        style,
+        scaledFontSize != null ? { fontSize: scaledFontSize } : null,
+      ]}
       allowFontScaling={scaledFontSize != null ? false : undefined}
       {...props}
     />

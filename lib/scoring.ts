@@ -566,8 +566,8 @@ function computeSubscores(
     });
 
   const prefs = (profile?.dietaryPreferences ?? []).map(normalizeText);
-  // Neutral (no prefs) should not inflate the overall score.
-  let dietFit = prefs.length ? 88 : 70;
+  // Neutral (no prefs) stays slightly positive so whole foods aren't dragged down.
+  let dietFit = prefs.length ? 90 : 82;
   for (const pref of prefs) {
     const map: Record<string, DietType> = {
       vegan: "vegan",
@@ -628,32 +628,31 @@ export function analyzeProduct(
     dataConfidence,
   );
 
-  // Weights lean harder on processing + additives so UPF snacks can't look "good"
-  // just because sugar is low and there's no allergy match.
-  // overall = 0.22×nutrition + 0.23×allergens + 0.22×additives + 0.25×processing + 0.08×diet_fit
+  // Nutrition-weighted overall; processing still matters but doesn't dominate.
+  // overall = 0.26×nutrition + 0.22×allergens + 0.20×additives + 0.22×processing + 0.10×diet_fit
   let overall =
-    subscores.nutrition * 0.22 +
-    subscores.allergens * 0.23 +
-    subscores.additives * 0.22 +
-    subscores.processing * 0.25 +
-    subscores.dietFit * 0.08;
+    subscores.nutrition * 0.26 +
+    subscores.allergens * 0.22 +
+    subscores.additives * 0.2 +
+    subscores.processing * 0.22 +
+    subscores.dietFit * 0.1;
 
-  // Hard ceiling for heavily processed foods — prevents "GOOD" on NOVA 4 snacks.
-  if (ultraProcessed.label === "ultra" && overall > 52) {
+  // Soft ceilings — well-made packaged foods can score in the 60s–70s; junk still capped.
+  if (ultraProcessed.label === "ultra" && overall > 64) {
     drivers.push({
       label: "UPF ceiling",
-      impact: -(Math.round(overall) - 52),
+      impact: -(Math.round(overall) - 64),
       detail:
-        "Ultra-processed foods are capped so low additives/nutrition alone can't push them into a strong overall score.",
+        "Ultra-processed foods are capped so they can't reach excellent, but better packaged options can still score reasonably.",
     });
-    overall = 52;
-  } else if (ultraProcessed.label === "high" && overall > 68) {
+    overall = 64;
+  } else if (ultraProcessed.label === "high" && overall > 78) {
     drivers.push({
       label: "Processing ceiling",
-      impact: -(Math.round(overall) - 68),
+      impact: -(Math.round(overall) - 78),
       detail: "Highly processed foods are capped below excellent.",
     });
-    overall = 68;
+    overall = 78;
   }
 
   if (overall > dataConfidence.scoreCap) {

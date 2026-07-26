@@ -1,86 +1,71 @@
-import { Camera, List, PenLine, ScanBarcode } from "lucide-react-native";
+import { Camera, List, PenLine, Receipt, ScanBarcode } from "lucide-react-native";
 import { Pressable, Text as RNText, View } from "react-native";
 import { THEME } from "@/lib/theme";
+import { FONT } from "@/lib/typography";
 
-type Href = "/scanner" | "/photo" | "/label" | "/search";
+export type AddFoodHref = "/scanner" | "/photo" | "/label" | "/search" | "/receipt";
 
 const TILES: Array<{
   label: string;
   sub: string;
-  href: Href;
+  href: AddFoodHref;
   icon: typeof Camera;
 }> = [
   { label: "Photo", sub: "Snap a meal", href: "/photo", icon: Camera },
+  { label: "Receipt", sub: "Score a cart", href: "/receipt", icon: Receipt },
   { label: "Search", sub: "Find a food", href: "/search", icon: List },
   { label: "Describe", sub: "Type it in", href: "/label", icon: PenLine },
 ];
 
 export function AddFoodActions(props: {
-  onPick: (href: Href) => void;
+  onPick: (href: AddFoodHref) => void;
   isDark: boolean;
   width: number;
 }) {
-  const { isDark } = props;
-  const tileBg = isDark ? "#121a14" : THEME.white;
-  const tileBorder = isDark ? "#243328" : THEME.borderLight;
-  const labelColor = isDark ? "#f4f4f5" : THEME.darkGrey;
-  const subColor = isDark ? "#8e939b" : THEME.mutedGrey;
+  const { isDark, onPick, width } = props;
+  const tileBg = isDark ? THEME.darkCard : THEME.white;
+  const labelColor = isDark ? "#f5f5f7" : THEME.darkGrey;
+  const subColor = isDark ? "#8e8e93" : THEME.mutedGrey;
+  const tileW = (width - 12) / 2;
 
   return (
-    <View style={{ width: props.width, gap: 12 }}>
+    <View style={{ width, gap: 12 }}>
       <Pressable
-        onPress={() => props.onPick("/scanner")}
+        onPress={() => onPick("/scanner")}
         accessibilityRole="button"
         accessibilityLabel="Scan barcode"
         style={{
-          borderRadius: 24,
+          borderRadius: 28,
           backgroundColor: THEME.primary,
-          padding: 20,
-          minHeight: 160,
+          padding: 22,
+          minHeight: 148,
           justifyContent: "space-between",
           overflow: "hidden",
-          shadowColor: THEME.primary,
-          shadowOffset: { width: 0, height: 8 },
-          shadowOpacity: isDark ? 0.4 : 0.3,
-          shadowRadius: 16,
-          elevation: 8,
         }}
       >
         <View
           pointerEvents="none"
           style={{
             position: "absolute",
-            right: -40,
+            right: -36,
             top: -40,
-            width: 160,
-            height: 160,
-            borderRadius: 80,
+            width: 150,
+            height: 150,
+            borderRadius: 75,
             backgroundColor: "rgba(255,255,255,0.08)",
           }}
         />
         <View
-          pointerEvents="none"
           style={{
-            position: "absolute",
-            right: 30,
-            bottom: -60,
-            width: 120,
-            height: 120,
-            borderRadius: 60,
-            backgroundColor: "rgba(255,255,255,0.06)",
-          }}
-        />
-        <View
-          style={{
-            width: 52,
-            height: 52,
+            width: 48,
+            height: 48,
             borderRadius: 16,
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: "rgba(255,255,255,0.18)",
           }}
         >
-          <ScanBarcode size={28} color={THEME.white} strokeWidth={2.3} />
+          <ScanBarcode size={26} color={THEME.white} strokeWidth={2.3} />
         </View>
         <View>
           <RNText
@@ -88,6 +73,7 @@ export function AddFoodActions(props: {
               color: THEME.white,
               fontSize: 22,
               fontWeight: "800",
+              fontFamily: FONT.bold,
               letterSpacing: -0.4,
             }}
           >
@@ -97,7 +83,8 @@ export function AddFoodActions(props: {
             style={{
               color: "rgba(255,255,255,0.85)",
               fontSize: 14,
-              marginTop: 3,
+              marginTop: 4,
+              fontFamily: FONT.regular,
             }}
           >
             Point your camera at any product
@@ -105,39 +92,40 @@ export function AddFoodActions(props: {
         </View>
       </Pressable>
 
-      <View style={{ flexDirection: "row", gap: 12 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         {TILES.map((tile) => {
           const Icon = tile.icon;
           return (
             <Pressable
               key={tile.href}
-              onPress={() => props.onPick(tile.href)}
+              onPress={() => onPick(tile.href)}
               accessibilityRole="button"
               accessibilityLabel={`${tile.label}. ${tile.sub}`}
               style={{
-                flex: 1,
-                borderRadius: 20,
-                borderWidth: 1,
-                borderColor: tileBorder,
+                width: tileW,
+                borderRadius: 24,
                 backgroundColor: tileBg,
-                padding: 14,
-                minHeight: 112,
+                padding: 16,
+                minHeight: 108,
                 justifyContent: "space-between",
+                ...(isDark
+                  ? { borderWidth: 1, borderColor: THEME.borderDark }
+                  : THEME.shadowCard),
               }}
             >
               <View
                 style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 13,
+                  width: 38,
+                  height: 38,
+                  borderRadius: 12,
                   alignItems: "center",
                   justifyContent: "center",
                   backgroundColor: isDark
-                    ? "rgba(34, 197, 94, 0.16)"
-                    : "rgba(21, 128, 61, 0.1)",
+                    ? "rgba(34,197,94,0.16)"
+                    : THEME.primaryLight,
                 }}
               >
-                <Icon size={20} color={THEME.primaryBright} strokeWidth={2.2} />
+                <Icon size={19} color={THEME.primaryBright} strokeWidth={2.2} />
               </View>
               <View>
                 <RNText
@@ -145,13 +133,19 @@ export function AddFoodActions(props: {
                     color: labelColor,
                     fontSize: 15,
                     fontWeight: "700",
+                    fontFamily: FONT.bold,
                   }}
                   numberOfLines={1}
                 >
                   {tile.label}
                 </RNText>
                 <RNText
-                  style={{ color: subColor, fontSize: 11.5, marginTop: 2 }}
+                  style={{
+                    color: subColor,
+                    fontSize: 12,
+                    marginTop: 2,
+                    fontFamily: FONT.regular,
+                  }}
                   numberOfLines={1}
                 >
                   {tile.sub}

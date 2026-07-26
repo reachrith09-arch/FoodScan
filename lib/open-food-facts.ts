@@ -120,28 +120,117 @@ function toProductResult(
   };
 }
 
-export async function getProductByBarcode(barcode: string): Promise<ProductResult | null> {
+/** UPC/EAN variants so the same product resolves across 12- vs 13-digit codes. */
+export function barcodeLookupVariants(barcode: string): string[] {
   const trimmed = String(barcode).trim();
-  if (!trimmed) return null;
-  const url = `${BASE_URL}/api/v2/product/${encodeURIComponent(trimmed)}.json?lc=en`;
+  if (!trimmed) return [];
+  const digits = trimmed.replace(/\D/g, "");
+  const out: string[] = [];
+  const push = (v: string) => {
+    if (v && !out.includes(v)) out.push(v);
+  };
+  push(trimmed);
+  if (digits) {
+    push(digits);
+    if (digits.length === 12) push(`0${digits}`);
+    if (digits.length === 13 && digits.startsWith("0")) push(digits.slice(1));
+    if (digits.length >= 8 && digits.length < 13) push(digits.padStart(13, "0"));
+    const stripped = digits.replace(/^0+/, "");
+    if (stripped.length >= 8) push(stripped);
+  }
+  return out;
+}
+
+/** iOS/Hermes race when too many response bodies are read in parallel. */
+function isBlobRaceError(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e);
+  return /Unable to resolve data for blob|specified blob is invalid/i.test(msg);
+}
+
+async function fetchJson<T>(
+  url: string,
+  init?: RequestInit,
+  retries = 1,
+): Promise<T> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url, init);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      return (await res.json()) as T;
+    } catch (e) {
+      lastErr = e;
+      if (attempt < retries && isBlobRaceError(e)) {
+        await new Promise((r) => setTimeout(r, 80 + attempt * 120));
+        continue;
+      }
+      throw e;
+    }
+  }
+  throw lastErr ?? new Error("fetchJson failed");
+}
+
+async function fetchProductByCode(code: string): Promise<ProductResult | null> {
+  const urls = [
+    `${BASE_URL}/api/v2/product/${encodeURIComponent(code)}.json?lc=en`,
+    `${BASE_ALT}/api/v2/product/${encodeURIComponent(code)}.json?lc=en`,
+  ];
+  for (const url of urls) {
+    try {
+      const data = await fetchJson<OffProductResponse>(url);
+      if (data.status !== 1 || !data.product) continue;
+      return toProductResult(data.code || code, data.product);
+    } catch {
+      // try next host
+    }
+  }
+  return null;
+}
+
+export async function getProductByBarcode(barcode: string): Promise<ProductResult | null> {
+  const variants = barcodeLookupVariants(barcode);
+  if (variants.length === 0) return null;
+  const primary = variants[0]!;
+
   const online = await isOnline().catch(() => true);
   if (!online) {
-    await addPendingBarcode(trimmed);
-    const cached = await getCachedProduct(trimmed);
-    return cached;
+    await addPendingBarcode(primary);
+    for (const code of variants) {
+      const cached = await getCachedProduct(code);
+      if (cached) return cached;
+    }
+    return null;
   }
+
+  for (const code of variants) {
+    const product = await fetchProductByCode(code);
+    if (product) {
+      cacheProduct(product).catch(() => {});
+      return product;
+    }
+  }
+
+  // Last resort: OFF search by code (some products only appear in search index).
   try {
-    const res = await fetch(url);
-    const data = (await res.json()) as OffProductResponse;
-    if (data.status !== 1 || !data.product) return null;
-    const product = toProductResult(data.code, data.product);
-    cacheProduct(product).catch(() => {});
-    return product;
+    const hits = await searchProducts(primary, 8, 3500);
+    const match = hits.find((p) =>
+      variants.some((v) => (p.code || "").replace(/^0+/, "") === v.replace(/^0+/, "")),
+    );
+    if (match) {
+      cacheProduct(match).catch(() => {});
+      return match;
+    }
   } catch {
-    // fallback to cache if network request fails
-    const cached = await getCachedProduct(trimmed);
-    return cached;
+    /* ignore */
   }
+
+  for (const code of variants) {
+    const cached = await getCachedProduct(code);
+    if (cached) return cached;
+  }
+  return null;
 }
 
 const SEARCH_TIMEOUT_MS = 4000;
@@ -260,15 +349,77 @@ const GENERIC_QUERY_WORDS = new Set([
   "food", "product", "item", "the", "a", "an", "of", "and", "or",
 ]);
 
+/** Multi-word / known brands so "Coca Cola" and "Red Bull" parse correctly. */
+const KNOWN_BRANDS_MULTI = [
+  "coca-cola",
+  "coca cola",
+  "red bull",
+  "kit kat",
+  "trader joe's",
+  "trader joes",
+  "ben & jerry's",
+  "ben and jerry's",
+  "haagen dazs",
+  "häagen-dazs",
+  "little debbie",
+  "nature valley",
+  "clif bar",
+  "larabar",
+  "rxbar",
+  "kind snacks",
+  "chobani",
+].sort((a, b) => b.length - a.length);
+
+const KNOWN_BRANDS_SINGLE = new Set([
+  "nutella", "oreo", "pringles", "snickers", "twix", "kitkat", "kit-kat",
+  "kind", "ferrero", "nestle", "nestlé", "mars", "lindt", "milka", "haribo",
+  "lay's", "lays", "doritos", "cheetos", "tostitos", "quaker", "kellogg",
+  "kellogg's", "general mills", "pepsi", "fanta", "sprite", "gatorade",
+  "starbucks", "nespresso", "lipton", "danone", "yoplait", "chobani",
+  "barilla", "heinz", "hellmann's", "hellmanns", "kraft", "philadelphia",
+  "campbell's", "campbells", "progresso", "amy's", "amys", "beyond meat",
+  "impossible", "gardein", "morningstar", "trader", "costco", "kirkland",
+  "walmart", "great value", "organic valley", "horizon", "silk", "oatly",
+  "almond breeze", "fairlife", "muscle milk", "premier protein", "quest",
+  "rxbar", "clif", "larabar", "nature", "annie's", "annies", "rice krispies",
+]);
+
 /** Extract recognized brand and product terms from query. Brand is prioritized when present. */
 export function parseQueryForBrand(query: string): { brand: string | null; productTerms: string } {
   const trimmed = String(query).trim();
   if (!trimmed) return { brand: null, productTerms: "" };
+  const lower = normalizeForMatch(trimmed);
+
+  for (const brand of KNOWN_BRANDS_MULTI) {
+    const bNorm = normalizeForMatch(brand);
+    if (lower === bNorm || lower.startsWith(`${bNorm} `) || lower.endsWith(` ${bNorm}`) || lower.includes(` ${bNorm} `)) {
+      const re = new RegExp(brand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "ig");
+      const productTerms = trimmed.replace(re, " ").replace(/\s+/g, " ").trim();
+      return { brand: brand.replace(/\b\w/g, (c) => c.toUpperCase()), productTerms };
+    }
+  }
+
   const words = trimmed.split(/\s+/).filter(Boolean);
   const nonGeneric = words.filter((w) => w.length > 0 && !GENERIC_QUERY_WORDS.has(w.toLowerCase()));
   if (nonGeneric.length === 0) return { brand: null, productTerms: trimmed };
-  const brand = nonGeneric.length >= 1 ? (nonGeneric[nonGeneric.length - 1] ?? null) : null;
-  const productTerms = words.filter((w) => w.toLowerCase() !== brand?.toLowerCase()).join(" ").trim();
+
+  const first = nonGeneric[0]!;
+  const last = nonGeneric[nonGeneric.length - 1]!;
+  let brand: string | null = null;
+  if (KNOWN_BRANDS_SINGLE.has(first.toLowerCase()) || /^[A-Z]{2,}$/.test(first)) {
+    brand = first;
+  } else if (KNOWN_BRANDS_SINGLE.has(last.toLowerCase()) || /^[A-Z]{2,}$/.test(last)) {
+    brand = last;
+  } else if (nonGeneric.length === 1) {
+    brand = first;
+  } else {
+    // Prefer leading brand ("Nutella biscuits") over trailing heuristic.
+    brand = first;
+  }
+  const productTerms = words
+    .filter((w) => w.toLowerCase() !== brand?.toLowerCase())
+    .join(" ")
+    .trim();
   return { brand, productTerms };
 }
 
@@ -365,15 +516,13 @@ export async function searchProducts(
     let lastErr: unknown;
     for (const url of v2Urls) {
       try {
-        const res = await fetch(`${url}?${queryStr}`, {
+        const data = await fetchJson<OffSearchV2Response>(`${url}?${queryStr}`, {
           signal,
           headers: {
             Accept: "application/json",
             "User-Agent": "FoodScan-App/1.0 (https://github.com/openfoodfacts)",
           },
         });
-        if (!res.ok) continue;
-        const data = (await res.json()) as OffSearchV2Response;
         const products = data.products ?? [];
         return products
           .filter((p) => {
@@ -418,12 +567,10 @@ export async function searchProducts(
     let lastErr: unknown;
     for (const url of legacyUrls) {
       try {
-        const res = await fetch(`${url}?${queryStr}`, {
+        const data = await fetchJson<OffSearchResponse>(`${url}?${queryStr}`, {
           signal,
           headers: { "User-Agent": "FoodScan-App/1.0 (https://github.com/openfoodfacts)" },
         });
-        if (!res.ok) continue;
-        const data = (await res.json()) as OffSearchResponse;
         const products = data.products ?? [];
         return products
           .filter((p) => p.code && (p.product_name || p.generic_name || p.brands))
@@ -450,12 +597,13 @@ export async function searchProducts(
   try {
     let legacyList = await runLegacy(controller.signal, countryCode);
     let filteredLegacy = applyFilter(legacyList);
-    let result: ProductResult[] = applySort(filteredLegacy.length > 0 ? filteredLegacy : legacyList, trimmed);
+    // Never fall back to unfiltered API hits — that surfaces unrelated popular products.
+    let result: ProductResult[] = applySort(filteredLegacy, trimmed);
 
     if (result.length === 0) {
       const v2List = await runV2(controller.signal, countryCode);
       const filteredV2 = applyFilter(v2List);
-      result = applySort(filteredV2.length > 0 ? filteredV2 : v2List, trimmed);
+      result = applySort(filteredV2, trimmed);
     }
 
     if (result.length === 0 && countryCode?.trim()) {
@@ -464,16 +612,15 @@ export async function searchProducts(
       legacyList = await runLegacy(controller2.signal);
       clearTimeout(timeoutId2);
       filteredLegacy = applyFilter(legacyList);
-      const useLegacy = filteredLegacy.length > 0 ? filteredLegacy : legacyList;
-      if (useLegacy.length > 0) {
-        result = applySort(useLegacy, trimmed);
+      if (filteredLegacy.length > 0) {
+        result = applySort(filteredLegacy, trimmed);
       } else {
         const controller3 = new AbortController();
         const timeoutId3 = setTimeout(() => controller3.abort(), timeoutMs);
         const v2List = await runV2(controller3.signal);
         clearTimeout(timeoutId3);
         const filteredV2 = applyFilter(v2List);
-        result = applySort(filteredV2.length > 0 ? filteredV2 : v2List, trimmed);
+        result = applySort(filteredV2, trimmed);
       }
     }
 
@@ -503,8 +650,10 @@ export async function searchProducts(
         }
         if (altResult.length > 0) {
           const refiltered = filterResultsByQuery(altResult, trimmed);
-          result = applySort(refiltered.length > 0 ? refiltered : altResult, trimmed);
-          break;
+          if (refiltered.length > 0) {
+            result = applySort(refiltered, trimmed);
+            break;
+          }
         }
       }
     }
@@ -531,26 +680,29 @@ export async function searchProductsWithSimilar(
   if (!trimmed) return [];
 
   const { brand: recognizedBrand, productTerms } = parseQueryForBrand(trimmed);
-  const words = trimmed.split(/\s+/).filter(Boolean);
-  const product = words.length >= 2 ? words.slice(0, -1).join(" ").trim() : "";
-  const brand = recognizedBrand ?? (words.length >= 2 ? words[words.length - 1]!.trim() : "");
+  const brand = recognizedBrand ?? "";
+  const product = productTerms;
 
-  const brandQ = brand && brand.toLowerCase() !== trimmed.toLowerCase();
-  const productQ = product && product.toLowerCase() !== trimmed.toLowerCase();
+  const brandQ = Boolean(brand && brand.toLowerCase() !== trimmed.toLowerCase());
+  const productQ = Boolean(product && product.toLowerCase() !== trimmed.toLowerCase());
 
-  const [mainList, brandList, productList] = await Promise.all([
-    searchProducts(trimmed, pageSize, timeoutMs, countryCode),
-    brandQ ? searchProducts(brand, 20, timeoutMs, countryCode) : Promise.resolve([]),
-    productQ ? searchProducts(product, 12, timeoutMs, countryCode) : Promise.resolve([]),
-  ]);
+  // Sequential on purpose: parallel searchProducts bursts trip an iOS/Hermes
+  // "Unable to resolve data for blob" race when reading many response bodies.
+  const mainList = await searchProducts(trimmed, pageSize, timeoutMs, countryCode);
+  const brandList = brandQ
+    ? await searchProducts(brand, 20, timeoutMs, countryCode)
+    : [];
+  const productList = productQ
+    ? await searchProducts(product, 12, timeoutMs, countryCode)
+    : [];
 
   const seen = new Set<string>();
   let merged: ProductResult[] = [];
   for (const p of [...brandList, ...mainList, ...productList]) {
-    if (!seen.has(p.code)) {
-      seen.add(p.code);
-      merged.push(p);
-    }
+    const key = (p.code || "").trim() || `${(p.product_name ?? "").toLowerCase()}|${(p.brands ?? "").toLowerCase()}`;
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(p);
   }
   const filtered = filterResultsByQuery(merged, trimmed);
   if (filtered.length === 0) return [];

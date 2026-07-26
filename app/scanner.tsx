@@ -252,10 +252,7 @@ export default function ScannerScreen() {
               onPress={() => {
                 setNotFound(false);
                 setMissedBarcode(null);
-                router.push({
-                  pathname: "/search",
-                  params: missedBarcode ? { q: missedBarcode } : undefined,
-                });
+                router.push("/search");
               }}
               accessibilityLabel="Search by product name"
             >
