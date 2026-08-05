@@ -3,9 +3,11 @@
  * when EXPO_PUBLIC_OPENAI_API_KEY is set (starter / dev — prefer Edge in production).
  */
 
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { env } from "@/env";
 import { coerceIsDrink } from "@/lib/meal-score";
 import { visionDataUrlForOpenAI } from "@/lib/vision-image";
+import type { CookingMethod } from "@/types/food";
 
 export interface RecognizedFood {
   name: string;
@@ -13,6 +15,8 @@ export interface RecognizedFood {
   confidence: number;
   portionRatio: number;
   isBlended: boolean;
+  /** Informational/future-only; never consumed by meal scoring. */
+  cookingMethod?: CookingMethod;
 }
 
 /** Dish title + decomposed ingredients (visible + typical for that dish type). */
@@ -24,6 +28,66 @@ export interface MealRecognitionResult {
 }
 
 const MAX_COMPONENTS = 22;
+const RECOGNITION_CACHE_KEY = "MEAL_RECOGNITION_CACHE_V1";
+const MAX_CACHED_RECOGNITIONS = 12;
+
+type CachedRecognition = {
+  fingerprint: string;
+  result: MealRecognitionResult;
+  cachedAt: number;
+};
+
+function imageFingerprint(base64: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < base64.length; index += 1) {
+    hash = Math.imul(hash ^ base64.charCodeAt(index), 16777619);
+  }
+  return `${base64.length}-${(hash >>> 0).toString(36)}`;
+}
+
+async function readCachedRecognition(
+  fingerprint: string,
+): Promise<MealRecognitionResult | null> {
+  try {
+    const raw = await AsyncStorage.getItem(RECOGNITION_CACHE_KEY);
+    if (!raw) return null;
+    const entries = JSON.parse(raw) as CachedRecognition[];
+    const cached = Array.isArray(entries)
+      ? entries.find((entry) => entry?.fingerprint === fingerprint)
+      : undefined;
+    if (!cached?.result || !Array.isArray(cached.result.foods)) return null;
+    return {
+      dishSummary:
+        typeof cached.result.dishSummary === "string"
+          ? cached.result.dishSummary
+          : null,
+      foods: normalizeFoodsList(cached.result.foods),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function cacheRecognition(
+  fingerprint: string,
+  result: MealRecognitionResult,
+): Promise<void> {
+  if (!mealVisionHasContent(result) || result.visionError) return;
+  try {
+    const raw = await AsyncStorage.getItem(RECOGNITION_CACHE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as CachedRecognition[]) : [];
+    const entries = Array.isArray(parsed) ? parsed : [];
+    const next = [
+      { fingerprint, result, cachedAt: Date.now() },
+      ...entries.filter((entry) => entry?.fingerprint !== fingerprint),
+    ]
+      .sort((a, b) => b.cachedAt - a.cachedAt)
+      .slice(0, MAX_CACHED_RECOGNITIONS);
+    await AsyncStorage.setItem(RECOGNITION_CACHE_KEY, JSON.stringify(next));
+  } catch {
+    // Recognition still succeeds if the local cache is unavailable.
+  }
+}
 
 const FOOD_VISION_SYSTEM = `You analyze meal photos for a nutrition app. Compare what you see to how this type of dish usually looks in food photos, menus, and social posts (typical plating and components — you are not browsing the web, use general knowledge).
 
@@ -41,6 +105,7 @@ items (required): array of ${6}–${18} objects (use up to ${MAX_COMPONENTS} if 
 - "confidence": integer 0–100 — higher when clearly visible; use roughly 45–72 for components inferred only from typical recipes for this dish type.
 - "portionRatio": float 0.0–1.0 — estimated share of the meal by volume/weight; all items must sum to 1.0.
 - "isBlended": boolean — true only if physically inseparable (smoothie, pureed soup). Pasta + sauce on a plate: false for each component.
+- "cookingMethod": optional inferred method. Use exactly one of: "raw", "boiled", "steamed", "baked", "roasted", "grilled", "fried", "sauteed", "poached", "braised", "stewed", "smoked", "microwaved", "slow-cooked", "pressure-cooked". Omit it when the method cannot be inferred safely.
 
 CRITICAL — build items from BOTH:
 (1) VISIBLE: Everything apparent in the photo (pasta shape, sauce, cheese, herbs, bread, meat, etc.).
@@ -82,12 +147,36 @@ function extractItemName(f: Record<string, unknown>): string {
   return "";
 }
 
+const COOKING_METHODS = new Set<CookingMethod>([
+  "raw",
+  "boiled",
+  "steamed",
+  "baked",
+  "roasted",
+  "grilled",
+  "fried",
+  "sauteed",
+  "poached",
+  "braised",
+  "stewed",
+  "smoked",
+  "microwaved",
+  "slow-cooked",
+  "pressure-cooked",
+]);
+
+function parseCookingMethod(value: unknown): CookingMethod | undefined {
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim().toLocaleLowerCase() as CookingMethod;
+  return COOKING_METHODS.has(normalized) ? normalized : undefined;
+}
+
 function normalizeFoodsList(raw: unknown[]): RecognizedFood[] {
   const foods = raw
     .filter(
       (f): f is Record<string, unknown> => f != null && typeof f === "object",
     )
-    .map((f) => {
+    .map((f): RecognizedFood | null => {
       const name = extractItemName(f);
       if (!name) return null;
       return {
@@ -99,6 +188,7 @@ function normalizeFoodsList(raw: unknown[]): RecognizedFood[] {
         ),
         portionRatio: Math.min(1, Math.max(0, Number(f.portionRatio) || 1)),
         isBlended: Boolean(f.isBlended),
+        cookingMethod: parseCookingMethod(f.cookingMethod),
       };
     })
     .filter((f): f is RecognizedFood => f != null);
@@ -351,7 +441,7 @@ async function recognizeMealOpenAIDirect(
     },
     body: JSON.stringify({
       model,
-      temperature: 0.2,
+      temperature: 0,
       max_tokens: 2000,
       response_format: { type: "json_object" },
       messages: [
@@ -421,7 +511,7 @@ function mealVisionHasContent(r: MealRecognitionResult): boolean {
  * 3) On Edge quota errors (or `EXPO_PUBLIC_OPENAI_VISION_FALLBACK=1`), may retry client OpenAI if not already tried.
  * 4) With no client key, only Edge runs.
  */
-export async function recognizeMealFromImage(
+async function recognizeMealFromImageUncached(
   imageBase64: string,
 ): Promise<MealRecognitionResult> {
   const b64 = imageBase64.replace(/\s/g, "");
@@ -577,6 +667,19 @@ export async function recognizeMealFromImage(
     visionError:
       "Add EXPO_PUBLIC_OPENAI_API_KEY for meal scan with your OpenAI account, or EXPO_PUBLIC_SUPABASE_URL + EXPO_PUBLIC_SUPABASE_ANON_KEY (with recognize-food + server AI secrets). See .env.example.",
   };
+}
+
+export async function recognizeMealFromImage(
+  imageBase64: string,
+): Promise<MealRecognitionResult> {
+  const b64 = imageBase64.replace(/\s/g, "");
+  const fingerprint = imageFingerprint(b64);
+  const cached = await readCachedRecognition(fingerprint);
+  if (cached) return cached;
+
+  const result = await recognizeMealFromImageUncached(b64);
+  await cacheRecognition(fingerprint, result);
+  return result;
 }
 
 /** @deprecated Use recognizeMealFromImage for dishSummary + full decomposition */

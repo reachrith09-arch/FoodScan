@@ -167,6 +167,49 @@ function emitEarnCelebration(item: EarnCelebration) {
   }
 }
 
+/** True when celebration id is a Settings preview (do not persist/consume). */
+export function isPreviewCelebrationId(id: string): boolean {
+  return id.startsWith("preview:");
+}
+
+let streakPreviewActive = false;
+
+/** Preview streak overlay without touching persisted pending state. */
+export function previewStreakCelebration(days = 5): void {
+  streakPreviewActive = true;
+  emitStreakCelebration(Math.max(1, Math.round(days)));
+}
+
+/** Call from streak host on dismiss — returns whether this play was a preview. */
+export function consumeStreakPreviewFlag(): boolean {
+  const was = streakPreviewActive;
+  streakPreviewActive = false;
+  return was;
+}
+
+/** Preview seal or quest overlay without persisting. */
+export function previewEarnCelebration(kind: EarnCelebrationKind): void {
+  const now = Date.now();
+  if (kind === "seal") {
+    emitEarnCelebration({
+      id: `preview:seal:${now}`,
+      kind: "seal",
+      title: "First Scan",
+      detail: "Preview — sealed for logging your first food.",
+      accent: "#15803d",
+      seal: "FS",
+    });
+    return;
+  }
+  emitEarnCelebration({
+    id: `preview:quest:${now}`,
+    kind: "quest",
+    title: "Scan 3 times",
+    detail: "Preview — quest cleared · +2 Sprout chats",
+    accent: "#0f766e",
+  });
+}
+
 /** Closest open quest → short next-action line for Insights. */
 export function nextQuestAction(challenges: ChallengeProgress[]): string {
   const open = challenges.filter((c) => !c.done);

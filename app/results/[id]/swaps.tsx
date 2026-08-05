@@ -19,6 +19,7 @@ import { ScoreBadge } from "@/components/graphics/score-badge";
 import { ProFeaturePaywall } from "@/components/pro-feature-paywall";
 import { ResultHeader } from "@/components/result-header";
 import { ResultIntro, ResultPage } from "@/components/result-screen";
+import { ShoppingListButton } from "@/components/shopping-list-button";
 import { SproutHeroLoader } from "@/components/sprout-hero-loader";
 import {
   GreenHero,
@@ -32,9 +33,11 @@ import {
   isPurchasableSwapSuggestion,
   promptBuyWhere,
 } from "@/lib/buy-links";
+import { getPreferredStoreChain } from "@/lib/preferred-store";
 import { getDisplayBrand, getDisplayProductName } from "@/lib/product-display";
 import { useSubscription } from "@/lib/revenuecat";
 import { addToScanHistory, getHealthProfile } from "@/lib/storage";
+import type { StoreChain } from "@/lib/store-chains";
 import {
   fetchCandidatesForSwapTip,
   findProductForSwapTip,
@@ -95,13 +98,19 @@ export default function SwapsScreen() {
   const router = useRouter();
   const isDark = useColorScheme() === "dark";
   const { textPrimary, textMuted, border, inputBg } = useSurface(isDark);
+  const { result, loading } = useScanResult(id);
   const {
     isPro,
     showPaywall,
     restorePurchases,
     refresh: refreshSubscription,
   } = useSubscription();
-  const { result, loading } = useScanResult(id);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      refreshSubscription();
+    }, [refreshSubscription]),
+  );
 
   const openSwapProductResult = React.useCallback(
     async (product: ProductResult) => {
@@ -109,7 +118,7 @@ export default function SwapsScreen() {
       const hydrated = await hydrateProductForSwapNavigation(product);
       const scan = makeSwapScanResult(hydrated, p);
       await addToScanHistory(scan);
-      const path = `/results/${encodeURIComponent(scan.id)}`;
+      const path = `/results/${encodeURIComponent(scan.id)}` as const;
       requestAnimationFrame(() => {
         router.push(path);
       });
@@ -117,14 +126,10 @@ export default function SwapsScreen() {
     [router],
   );
 
-  useFocusEffect(
-    React.useCallback(() => {
-      refreshSubscription();
-    }, [refreshSubscription]),
-  );
   const [profile, setProfile] = React.useState<Awaited<
     ReturnType<typeof getHealthProfile>
   > | null>(null);
+  const [storeChain, setStoreChain] = React.useState<StoreChain | null>(null);
   const [chatOpen, setChatOpen] = React.useState(false);
   const [localTips, setLocalTips] = React.useState<LocalSwapTip[]>([]);
   const [recommended, setRecommended] = React.useState<RecommendedProduct[]>(
@@ -136,6 +141,7 @@ export default function SwapsScreen() {
 
   React.useEffect(() => {
     getHealthProfile().then(setProfile);
+    getPreferredStoreChain().then(setStoreChain);
   }, []);
 
   React.useEffect(() => {
@@ -144,7 +150,7 @@ export default function SwapsScreen() {
   }, [result]);
 
   React.useEffect(() => {
-    if (!result) {
+    if (!isPro || !result) {
       setLoadingRecs(false);
       return;
     }
@@ -169,10 +175,14 @@ export default function SwapsScreen() {
         for (const tip of localTips.slice(0, 4)) {
           if (!mounted) break;
           try {
+            const chain = await getPreferredStoreChain();
+            if (mounted) setStoreChain(chain);
             const merged = await fetchCandidatesForSwapTip(
               sourceProduct,
               tip,
               p,
+              56,
+              chain,
             );
             const picked = pickSwapProductFromCandidates(
               sourceProduct,
@@ -210,7 +220,7 @@ export default function SwapsScreen() {
       mounted = false;
       clearTimeout(timeout);
     };
-  }, [localTips, result]);
+  }, [isPro, localTips, result]);
 
   const alternativeRows = React.useMemo((): AlternativeRow[] => {
     if (localTips.length === 0) return [];
@@ -234,13 +244,13 @@ export default function SwapsScreen() {
   if (!isPro) {
     return (
       <ProFeaturePaywall
-        title="Smarter swaps"
-        subtitle="Find healthier alternatives that fit this product and your goals."
+        title="Better matches"
+        subtitle="Unlock smarter alternatives with stronger comparison scores for this product."
         icon={RefreshCw}
         benefits={[
-          "Better product alternatives nearby",
-          "Clear swap tips for this item",
-          "Guidance matched to your health profile",
+          "Closer comparison options for scanned products",
+          "Alternatives matched to your preferences",
+          "Store-brand suggestions when available",
         ]}
         onClose={() => router.back()}
         onUnlock={async () => {
@@ -270,8 +280,8 @@ export default function SwapsScreen() {
         }
       >
         <ResultIntro
-          title="Healthier swaps"
-          subtitle="Similar options with better scores, plus tips for this product."
+          title="Better matches"
+          subtitle="Similar options with stronger comparison scores, plus tips for this product."
         />
 
         <SurfaceCard isDark={isDark}>
@@ -295,6 +305,30 @@ export default function SwapsScreen() {
             Tap a row to open that product. We look it up in the database first;
             if it is not found, we open search.
           </RNText>
+          {storeChain ? (
+            <RNText
+              style={{
+                color: THEME.primaryBright,
+                fontSize: 12,
+                fontWeight: "700",
+                marginTop: 8,
+              }}
+            >
+              Preferring {storeChain.displayName} brands from your last receipt
+            </RNText>
+          ) : (
+            <RNText
+              style={{
+                color: textMuted,
+                fontSize: 12,
+                marginTop: 8,
+                lineHeight: 17,
+              }}
+            >
+              Tip: scan a grocery receipt once to bias swaps toward that store’s
+              brands.
+            </RNText>
+          )}
 
           <View style={{ marginTop: 14, gap: 10 }}>
             {showLoadingHero ? (
@@ -409,13 +443,19 @@ export default function SwapsScreen() {
                         flexDirection: "row",
                         alignItems: "center",
                         justifyContent: "flex-end",
+                        gap: 8,
                       }}
                     >
+                      <ShoppingListButton
+                        compact
+                        itemName={getDisplayProductName(rec.product)}
+                      />
                       <BuyButton
                         onPress={() =>
                           promptBuyWhere(
                             buyQueryFromProduct(rec.product),
                             profile?.countryCode,
+                            storeChain,
                           )
                         }
                       />
@@ -451,6 +491,7 @@ export default function SwapsScreen() {
                             result.product,
                             tip,
                             p,
+                            storeChain,
                           );
                           if (found) {
                             await openSwapProductResult(found.product);
@@ -509,13 +550,19 @@ export default function SwapsScreen() {
                           flexDirection: "row",
                           alignItems: "center",
                           justifyContent: "flex-end",
+                          gap: 8,
                         }}
                       >
+                        <ShoppingListButton
+                          compact
+                          itemName={buyQueryFromSuggestion(tip.suggestion)}
+                        />
                         <BuyButton
                           onPress={() =>
                             promptBuyWhere(
                               buyQueryFromSuggestion(tip.suggestion),
                               profile?.countryCode,
+                              storeChain,
                             )
                           }
                         />
@@ -603,13 +650,19 @@ export default function SwapsScreen() {
                         marginTop: 10,
                         flexDirection: "row",
                         justifyContent: "flex-end",
+                        gap: 8,
                       }}
                     >
+                      <ShoppingListButton
+                        compact
+                        itemName={buyQueryFromSuggestion(tip.suggestion)}
+                      />
                       <BuyButton
                         onPress={() =>
                           promptBuyWhere(
                             buyQueryFromSuggestion(tip.suggestion),
                             profile?.countryCode,
+                            storeChain,
                           )
                         }
                       />

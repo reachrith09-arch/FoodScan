@@ -6,18 +6,48 @@ private let appGroupId = "group.com.foodscan.app"
 /// Must match `WIDGET_KIND` in `lib/widget-data.ts`
 private let widgetKind = "FoodScanWidget"
 
-// FoodScan brand greens (match lib/theme.ts)
-private let fsPrimary = Color(red: 0.082, green: 0.502, blue: 0.239) // #15803d
-private let fsPrimaryBright = Color(red: 0.133, green: 0.773, blue: 0.369) // #22c55e
-private let fsPrimaryDark = Color(red: 0.086, green: 0.396, blue: 0.204) // #166534
-private let fsForest = Color(red: 0.078, green: 0.325, blue: 0.176) // #14532d
+// MARK: - Palette (match lib/theme.ts — restrained green on soft neutrals)
 
-private var foodScanGreen: LinearGradient {
-  LinearGradient(
-    colors: [fsPrimaryBright.opacity(0.95), fsPrimary, fsPrimaryDark],
-    startPoint: .topLeading,
-    endPoint: .bottomTrailing
-  )
+private enum FS {
+  static let primary = Color(red: 0.082, green: 0.502, blue: 0.239) // #15803d
+  static let primaryBright = Color(red: 0.086, green: 0.639, blue: 0.290) // #16a34a
+  static let primarySoft = Color(red: 0.082, green: 0.502, blue: 0.239).opacity(0.12)
+  static let ink = Color(red: 0.067, green: 0.067, blue: 0.067) // #111
+  static let muted = Color(red: 0.557, green: 0.557, blue: 0.576) // #8e8e93
+  static let hairline = Color(red: 0.922, green: 0.922, blue: 0.922) // #ebebeb
+  static let canvasLight = Color(red: 0.969, green: 0.969, blue: 0.969) // #f7f7f7
+  static let canvasDark = Color(red: 0.110, green: 0.110, blue: 0.118) // #1c1c1e
+  static let cardDark = Color(red: 0.173, green: 0.173, blue: 0.180) // #2c2c2e
+}
+
+private struct WidgetChrome {
+  let canvas: Color
+  let card: Color
+  let ink: Color
+  let muted: Color
+  let hairline: Color
+  let primary: Color
+
+  static func resolve(_ scheme: ColorScheme) -> WidgetChrome {
+    if scheme == .dark {
+      return WidgetChrome(
+        canvas: FS.canvasDark,
+        card: FS.cardDark,
+        ink: .white,
+        muted: Color.white.opacity(0.55),
+        hairline: Color.white.opacity(0.12),
+        primary: FS.primaryBright
+      )
+    }
+    return WidgetChrome(
+      canvas: FS.canvasLight,
+      card: .white,
+      ink: FS.ink,
+      muted: FS.muted,
+      hairline: FS.hairline,
+      primary: FS.primary
+    )
+  }
 }
 
 private func sharedDefaults() -> UserDefaults {
@@ -96,11 +126,8 @@ struct FoodScanProvider: TimelineProvider {
 // MARK: - Feature by size
 
 private enum WidgetFeature {
-  /// Small: score glance + scan
   case score
-  /// Medium: on-track goals
   case goals
-  /// Large: next action / coach
   case coach
 
   static func forFamily(_ family: WidgetFamily) -> WidgetFeature {
@@ -126,99 +153,151 @@ private enum WidgetFeature {
   }
 }
 
-private func pctBar(label: String, pct: Int) -> some View {
-  VStack(alignment: .leading, spacing: 3) {
-    HStack {
-      Text(label)
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(.white.opacity(0.9))
-      Spacer()
-      Text("\(min(100, max(0, pct)))%")
-        .font(.caption2.weight(.bold))
-        .foregroundStyle(.white)
-    }
-    GeometryReader { geo in
-      ZStack(alignment: .leading) {
-        Capsule().fill(Color.white.opacity(0.18))
-        Capsule()
-          .fill(Color.white)
-          .frame(width: geo.size.width * CGFloat(min(100, max(0, pct))) / 100)
+// MARK: - Shared pieces
+
+private func scoreNumber(_ raw: String) -> Int? {
+  Int(raw.trimmingCharacters(in: .whitespaces))
+}
+
+private struct ScoreRing: View {
+  let scoreText: String
+  let chrome: WidgetChrome
+  var size: CGFloat = 72
+  var line: CGFloat = 7
+
+  private var score: Int? { scoreNumber(scoreText) }
+
+  private var progress: CGFloat {
+    guard let n = score else { return 0 }
+    return CGFloat(min(100, max(0, n))) / 100
+  }
+
+  var body: some View {
+    ZStack {
+      Circle()
+        .stroke(chrome.primary.opacity(0.14), lineWidth: line)
+      Circle()
+        .trim(from: 0, to: progress)
+        .stroke(
+          chrome.primary,
+          style: StrokeStyle(lineWidth: line, lineCap: .round)
+        )
+        .rotationEffect(.degrees(-90))
+
+      if let n = score {
+        VStack(spacing: 0) {
+          Text("\(n)")
+            .font(.system(size: size * 0.36, weight: .bold, design: .rounded))
+            .foregroundStyle(chrome.ink)
+            .minimumScaleFactor(0.7)
+          Text("score")
+            .font(.system(size: max(8, size * 0.12), weight: .semibold))
+            .foregroundStyle(chrome.muted)
+        }
+      } else {
+        Image(systemName: "viewfinder")
+          .font(.system(size: size * 0.34, weight: .semibold))
+          .foregroundStyle(chrome.primary)
       }
     }
-    .frame(height: 7)
+    .frame(width: size, height: size)
   }
 }
 
-private var scanPill: some View {
-  HStack(spacing: 6) {
-    Image(systemName: "camera.fill")
-      .font(.caption.weight(.semibold))
-    Text("Scan meal")
-      .font(.caption.weight(.bold))
+private struct SoftProgressRow: View {
+  let label: String
+  let pct: Int
+  let chrome: WidgetChrome
+
+  private var clamped: Int { min(100, max(0, pct)) }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 5) {
+      HStack(alignment: .firstTextBaseline) {
+        Text(label)
+          .font(.caption.weight(.semibold))
+          .foregroundStyle(chrome.ink)
+        Spacer()
+        Text("\(clamped)%")
+          .font(.caption.weight(.bold).monospacedDigit())
+          .foregroundStyle(chrome.muted)
+      }
+      GeometryReader { geo in
+        ZStack(alignment: .leading) {
+          Capsule()
+            .fill(chrome.primary.opacity(0.12))
+          Capsule()
+            .fill(chrome.primary)
+            .frame(width: max(4, geo.size.width * CGFloat(clamped) / 100))
+        }
+      }
+      .frame(height: 6)
+    }
   }
-  .foregroundStyle(fsForest)
-  .padding(.horizontal, 12)
-  .padding(.vertical, 8)
-  .background(Capsule().fill(Color.white.opacity(0.95)))
 }
 
-// MARK: - SMALL — score + scan
+// MARK: - SMALL — glanceable score (whole widget opens Scan)
 
 private struct ScoreSizeView: View {
   var entry: FoodScanEntry
   var accessory: Bool
+  var chrome: WidgetChrome
+
+  private var hasScore: Bool { scoreNumber(entry.nutritionScore) != nil }
 
   var body: some View {
     if accessory {
       ZStack {
         AccessoryWidgetBackground()
-        VStack(spacing: 0) {
-          Text(entry.nutritionScore == "–" ? "–" : entry.nutritionScore)
-            .font(.system(size: 20, weight: .bold, design: .rounded))
-          Text("score")
-            .font(.system(size: 9, weight: .semibold))
+        Gauge(value: Double(scoreNumber(entry.nutritionScore) ?? 0), in: 0...100) {
+          Text("Score")
+        } currentValueLabel: {
+          Text(hasScore ? entry.nutritionScore : "–")
+            .font(.system(size: 16, weight: .bold, design: .rounded))
         }
+        .gaugeStyle(.accessoryCircularCapacity)
+        .tint(FS.primaryBright)
       }
     } else {
-      VStack(alignment: .leading, spacing: 4) {
-        Text("TODAY")
-          .font(.system(size: 10, weight: .bold))
-          .foregroundStyle(.white.opacity(0.7))
-          .tracking(1.1)
-
-        Text(entry.nutritionScore == "–" ? "–" : entry.nutritionScore)
-          .font(.system(size: 40, weight: .bold, design: .rounded))
-          .foregroundStyle(.white)
-          .minimumScaleFactor(0.6)
-
-        Text(entry.label)
-          .font(.caption2.weight(.medium))
-          .foregroundStyle(.white.opacity(0.88))
-          .lineLimit(1)
-
+      // Keep content short — small widgets clip easily with header + CTA stacks.
+      VStack(spacing: 6) {
         Spacer(minLength: 0)
 
-        HStack(spacing: 6) {
-          Image(systemName: "camera.fill")
-            .font(.system(size: 11, weight: .semibold))
-          Text("Scan")
-            .font(.caption.weight(.bold))
+        ScoreRing(
+          scoreText: entry.nutritionScore,
+          chrome: chrome,
+          size: 68,
+          line: 6
+        )
+
+        Text(hasScore ? entry.label : "Tap to scan")
+          .font(.system(size: 12, weight: hasScore ? .medium : .semibold))
+          .foregroundStyle(hasScore ? chrome.muted : chrome.ink)
+          .lineLimit(1)
+          .minimumScaleFactor(0.85)
+          .multilineTextAlignment(.center)
+
+        if hasScore {
+          Text("Tap to scan")
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(chrome.primary)
         }
-        .foregroundStyle(fsForest)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Capsule().fill(Color.white.opacity(0.95)))
+
+        Spacer(minLength: 0)
       }
-      .padding(8)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .padding(.horizontal, 10)
+      .padding(.vertical, 8)
     }
   }
 }
 
-// MARK: - MEDIUM — protein / fiber / veg + kcal
+// MARK: - MEDIUM — goals
 
 private struct GoalsSizeView: View {
   var entry: FoodScanEntry
   var accessory: Bool
+  var chrome: WidgetChrome
 
   private var summaryLine: String {
     let kcal = entry.estKcal
@@ -245,32 +324,38 @@ private struct GoalsSizeView: View {
           .lineLimit(1)
       }
     } else {
-      VStack(alignment: .leading, spacing: 8) {
-        HStack(alignment: .firstTextBaseline) {
-          Text("Today")
-            .font(.subheadline.weight(.bold))
-            .foregroundStyle(.white)
-          Spacer()
+      HStack(alignment: .center, spacing: 12) {
+        VStack(spacing: 5) {
+          ScoreRing(scoreText: entry.nutritionScore, chrome: chrome, size: 58, line: 5.5)
           Text(summaryLine)
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(.white.opacity(0.8))
-            .lineLimit(1)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(chrome.muted)
+            .lineLimit(2)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 76)
         }
 
-        pctBar(label: "Protein", pct: entry.proteinPct)
-        pctBar(label: "Fiber", pct: entry.fiberPct)
-        pctBar(label: "Veggies", pct: entry.vegPct)
+        VStack(alignment: .leading, spacing: 8) {
+          Text("Today")
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(chrome.ink)
+
+          SoftProgressRow(label: "Protein", pct: entry.proteinPct, chrome: chrome)
+          SoftProgressRow(label: "Fiber", pct: entry.fiberPct, chrome: chrome)
+          SoftProgressRow(label: "Veggies", pct: entry.vegPct, chrome: chrome)
+        }
       }
-      .padding(10)
+      .padding(12)
     }
   }
 }
 
-// MARK: - LARGE — next action / coach
+// MARK: - LARGE — coach
 
 private struct CoachSizeView: View {
   var entry: FoodScanEntry
   var accessory: Bool
+  var chrome: WidgetChrome
 
   private var inlineText: String {
     let short = entry.reminder
@@ -284,65 +369,80 @@ private struct CoachSizeView: View {
       Text(inlineText)
     } else {
       VStack(alignment: .leading, spacing: 10) {
-        VStack(alignment: .leading, spacing: 4) {
-          Text("NEXT UP")
-            .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(.white.opacity(0.65))
-            .tracking(1.1)
-          Text(entry.reminder)
-            .font(.headline.weight(.bold))
-            .foregroundStyle(.white)
-            .lineLimit(2)
+        HStack(alignment: .center, spacing: 10) {
+          VStack(alignment: .leading, spacing: 4) {
+            Text("Next up")
+              .font(.caption.weight(.semibold))
+              .foregroundStyle(chrome.primary)
+            Text(entry.reminder)
+              .font(.subheadline.weight(.bold))
+              .foregroundStyle(chrome.ink)
+              .lineLimit(2)
+          }
+          Spacer(minLength: 4)
+          ScoreRing(scoreText: entry.nutritionScore, chrome: chrome, size: 52, line: 5)
         }
 
         HStack(spacing: 8) {
-          metaChip(
-            title: "Score",
-            value: entry.nutritionScore == "–" ? "–" : entry.nutritionScore
-          )
           metaChip(title: "Scans", value: entry.scansToday)
+          if entry.estKcal != "0" && !entry.estKcal.isEmpty {
+            metaChip(title: "kcal", value: entry.estKcal)
+          }
           if !entry.lastScanName.isEmpty {
             metaChip(title: "Last", value: entry.lastScanName)
           }
         }
 
-        Text(entry.suggestion)
-          .font(.caption)
-          .foregroundStyle(.white.opacity(0.92))
-          .lineLimit(3)
+        VStack(alignment: .leading, spacing: 5) {
+          Text(entry.suggestion)
+            .font(.caption)
+            .foregroundStyle(chrome.ink.opacity(0.9))
+            .lineLimit(3)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+          RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .fill(chrome.primary.opacity(0.08))
+        )
 
         Spacer(minLength: 0)
 
         HStack(spacing: 6) {
-          Image(systemName: "camera.fill")
+          Image(systemName: "viewfinder")
             .font(.caption.weight(.semibold))
-          Text("Scan your next meal")
+          Text("Tap to scan")
             .font(.caption.weight(.bold))
         }
-        .foregroundStyle(fsForest)
+        .foregroundStyle(chrome.primary)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(Capsule().fill(Color.white.opacity(0.95)))
       }
-      .padding(12)
+      .padding(14)
     }
   }
 
   private func metaChip(title: String, value: String) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(title)
-        .font(.system(size: 9, weight: .semibold))
-        .foregroundStyle(.white.opacity(0.65))
+        .font(.system(size: 10, weight: .semibold))
+        .foregroundStyle(chrome.muted)
       Text(value)
         .font(.caption.weight(.bold))
-        .foregroundStyle(.white)
+        .foregroundStyle(chrome.ink)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.horizontal, 8)
-    .padding(.vertical, 7)
-    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.12)))
+    .padding(.horizontal, 10)
+    .padding(.vertical, 8)
+    .background(
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .fill(chrome.card)
+        .overlay(
+          RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .stroke(chrome.hairline, lineWidth: 1)
+        )
+    )
   }
 }
 
@@ -351,8 +451,10 @@ private struct CoachSizeView: View {
 struct FoodScanWidgetEntryView: View {
   var entry: FoodScanEntry
   @Environment(\.widgetFamily) var family
+  @Environment(\.colorScheme) var colorScheme
 
   private var feature: WidgetFeature { .forFamily(family) }
+  private var chrome: WidgetChrome { .resolve(colorScheme) }
 
   private var isAccessory: Bool {
     switch family {
@@ -367,11 +469,11 @@ struct FoodScanWidgetEntryView: View {
   private var content: some View {
     switch feature {
     case .score:
-      ScoreSizeView(entry: entry, accessory: isAccessory)
+      ScoreSizeView(entry: entry, accessory: isAccessory, chrome: chrome)
     case .goals:
-      GoalsSizeView(entry: entry, accessory: isAccessory)
+      GoalsSizeView(entry: entry, accessory: isAccessory, chrome: chrome)
     case .coach:
-      CoachSizeView(entry: entry, accessory: isAccessory)
+      CoachSizeView(entry: entry, accessory: isAccessory, chrome: chrome)
     }
   }
 
@@ -380,11 +482,11 @@ struct FoodScanWidgetEntryView: View {
       if #available(iOS 17.0, *) {
         content
           .containerBackground(for: .widget) {
-            if isAccessory { Color.clear } else { foodScanGreen }
+            if isAccessory { Color.clear } else { chrome.canvas }
           }
       } else {
         ZStack {
-          if !isAccessory { foodScanGreen }
+          if !isAccessory { chrome.canvas }
           content
         }
       }

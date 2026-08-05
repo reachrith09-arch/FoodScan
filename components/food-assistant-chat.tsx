@@ -6,8 +6,8 @@ import {
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   Text as RNText,
+  ScrollView,
   TextInput,
   useColorScheme,
   View,
@@ -35,7 +35,10 @@ import type {
 } from "@/types/food";
 
 const SUGGESTIONS = [
-  ["Healthier swaps", "What are some healthier swaps for this product?"],
+  [
+    "Better matches",
+    "What are some better-matching alternatives for this product?",
+  ],
   ["Is this vegan?", "Is this vegan?"],
   ["How much sugar?", "How much sugar is in this per 100g?"],
   ["Why this score?", "Why is it scored this way?"],
@@ -557,9 +560,7 @@ export function FoodAssistantChat(props: {
                       >
                         <RNText
                           style={{
-                            color: isDark
-                              ? THEME.primaryBright
-                              : THEME.primary,
+                            color: isDark ? THEME.primaryBright : THEME.primary,
                             fontSize: 13,
                             fontWeight: "700",
                             fontFamily: FONT.bold,

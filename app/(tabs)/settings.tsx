@@ -273,7 +273,7 @@ export default function SettingsScreen() {
                     marginTop: 4,
                   }}
                 >
-                  Unlimited scans, AI assistant, full analysis
+                  Unlimited scans, profile-explained scores, weekly digest, AI
                 </RNText>
               </View>
             </GreenHero>

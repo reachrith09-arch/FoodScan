@@ -50,7 +50,7 @@ import { addToScanHistory, getHealthProfile } from "@/lib/storage";
 import { THEME } from "@/lib/theme";
 import { lockColorSchemeWhile } from "@/lib/theme-preference";
 import { resolveBase64ForVision } from "@/lib/vision-image";
-import type { ScanResult } from "@/types/food";
+import type { CookingMethod, ScanResult } from "@/types/food";
 
 const PORTION_PLACEHOLDER = "e.g. 100g, 1 cup, 1 serving";
 
@@ -93,6 +93,8 @@ interface FoodEntry {
   isBlended?: boolean;
   /** AI-estimated portion ratio 0–1 */
   portionRatio?: number;
+  /** Informational/future-only metadata inferred by vision; not shown or scored. */
+  cookingMethod?: CookingMethod;
 }
 
 type Step = "capture" | "preview" | "analyzing" | "review" | "calculating";
@@ -143,16 +145,24 @@ export default function PhotoScreen() {
   const runAfterVisionConsent = React.useCallback(
     (fn: () => void) => {
       void (async () => {
-        if (!visionEnabled) {
-          fn();
-          return;
+        try {
+          if (!visionEnabled) {
+            fn();
+            return;
+          }
+          if (await getAiThirdPartySharingConsent()) {
+            fn();
+            return;
+          }
+          pendingAfterVisionConsent.current = fn;
+          setVisionConsentOpen(true);
+        } catch {
+          if (mountedRef.current) {
+            setError(
+              "Could not check photo-analysis consent. Retry or enter ingredients manually.",
+            );
+          }
         }
-        if (await getAiThirdPartySharingConsent()) {
-          fn();
-          return;
-        }
-        pendingAfterVisionConsent.current = fn;
-        setVisionConsentOpen(true);
       })();
     },
     [visionEnabled],
@@ -190,68 +200,72 @@ export default function PhotoScreen() {
 
   // ── AI recognition ───────────────────────────────────────────────────────────
 
-  const runRecognition = React.useCallback(async (base64: string) => {
-    const gen = ++recognitionGen.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const {
-        dishSummary: summary,
-        foods: recognized,
-        visionError,
-      } = await recognizeMealFromImage(base64);
-      if (!mountedRef.current || gen !== recognitionGen.current) return;
-      const summaryText = summary?.trim() ?? "";
-      setDishSummary(summaryText);
-      if (recognized.length > 0) {
-        if (visionError && __DEV__) {
-          console.warn("[photo] vision:", visionError);
+  const runRecognition = React.useCallback(
+    async (base64: string, operationGen?: number) => {
+      const gen = operationGen ?? ++recognitionGen.current;
+      setLoading(true);
+      setError(null);
+      try {
+        const {
+          dishSummary: summary,
+          foods: recognized,
+          visionError,
+        } = await recognizeMealFromImage(base64);
+        if (!mountedRef.current || gen !== recognitionGen.current) return;
+        const summaryText = summary?.trim() ?? "";
+        setDishSummary(summaryText);
+        if (recognized.length > 0) {
+          if (visionError && __DEV__) {
+            console.warn("[photo] vision:", visionError);
+          }
+          const blended = recognized.some((f) => f.isBlended);
+          const allDrinks = recognized.every((f) => f.isDrink);
+          const totalAmount = allDrinks ? 400 : 400;
+          setIsBlendedMeal(blended);
+          setFoods(
+            recognized.map((f, i) => ({
+              id: `food-${Date.now()}-${i}`,
+              name: f.name,
+              portion: ratioToPortionString(
+                f.portionRatio,
+                f.isDrink,
+                totalAmount,
+              ),
+              confidence: f.confidence,
+              isDrink: f.isDrink,
+              isBlended: f.isBlended,
+              portionRatio: f.portionRatio,
+              cookingMethod: f.cookingMethod,
+            })),
+          );
+          setStep("review");
+        } else {
+          setIsBlendedMeal(false);
+          setFoods([
+            { id: `food-${Date.now()}`, name: "", portion: "1 serving" },
+          ]);
+          setStep("review");
+          const baseMsg = summaryText
+            ? "Meal name only — add ingredients below or Re-analyze."
+            : "No ingredients detected. Add below or Re-analyze.";
+          setError(visionError ? `${baseMsg} ${visionError}` : baseMsg);
         }
-        const blended = recognized.some((f) => f.isBlended);
-        const allDrinks = recognized.every((f) => f.isDrink);
-        const totalAmount = allDrinks ? 400 : 400;
-        setIsBlendedMeal(blended);
-        setFoods(
-          recognized.map((f, i) => ({
-            id: `food-${Date.now()}-${i}`,
-            name: f.name,
-            portion: ratioToPortionString(
-              f.portionRatio,
-              f.isDrink,
-              totalAmount,
-            ),
-            confidence: f.confidence,
-            isDrink: f.isDrink,
-            isBlended: f.isBlended,
-            portionRatio: f.portionRatio,
-          })),
-        );
-        setStep("review");
-      } else {
-        setIsBlendedMeal(false);
-        setFoods([
-          { id: `food-${Date.now()}`, name: "", portion: "1 serving" },
-        ]);
-        setStep("review");
-        const baseMsg = summaryText
-          ? "Meal name only — add ingredients below or Re-analyze."
-          : "No ingredients detected. Add below or Re-analyze.";
-        setError(visionError ? `${baseMsg} ${visionError}` : baseMsg);
+      } catch {
+        if (mountedRef.current && gen === recognitionGen.current) {
+          setDishSummary("");
+          setFoods([
+            { id: `food-${Date.now()}`, name: "", portion: "1 serving" },
+          ]);
+          setStep("review");
+          setError("Scan failed. Add foods manually or try Re-analyze.");
+        }
+      } finally {
+        if (mountedRef.current && gen === recognitionGen.current)
+          setLoading(false);
       }
-    } catch {
-      if (mountedRef.current && gen === recognitionGen.current) {
-        setDishSummary("");
-        setFoods([
-          { id: `food-${Date.now()}`, name: "", portion: "1 serving" },
-        ]);
-        setStep("review");
-        setError("Scan failed. Add foods manually or try Re-analyze.");
-      }
-    } finally {
-      if (mountedRef.current && gen === recognitionGen.current)
-        setLoading(false);
-    }
-  }, []);
+    },
+    [],
+  );
 
   const startAiAnalysis = React.useCallback(
     async (uriOverride?: string, pickerBase64Override?: string | null) => {
@@ -260,26 +274,33 @@ export default function PhotoScreen() {
         pickerBase64Override !== undefined
           ? pickerBase64Override
           : pendingPickerBase64;
-      if (!uri) return;
+      if (!uri) {
+        setLoading(false);
+        setStep("capture");
+        setError("No photo is available. Take a photo or choose one to retry.");
+        return;
+      }
+      const gen = ++recognitionGen.current;
+      setLoading(true);
       setStep("analyzing");
       setError(null);
       const resolved = await resolveBase64ForVision(uri, pickerB64);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || gen !== recognitionGen.current) return;
       setFoods([]);
       setDishSummary("");
       setIsBlendedMeal(false);
       if (!resolved.ok) {
+        setLoading(false);
         setImageBase64(null);
         setStep("preview");
         setError(
-          resolved.reason === "heic"
-            ? "This photo is HEIC, which the AI cannot read. On iPhone: Settings → Camera → Formats → Most Compatible."
-            : "Could not read this image for analysis. Try Retake or another photo.",
+          "Could not prepare this photo for analysis. Retry, choose another photo, or enter ingredients manually.",
         );
         return;
       }
+      setImageUri(resolved.uri);
       setImageBase64(resolved.base64);
-      runRecognition(resolved.base64);
+      void runRecognition(resolved.base64, gen);
     },
     [imageUri, pendingPickerBase64, runRecognition],
   );
@@ -312,6 +333,7 @@ export default function PhotoScreen() {
   );
 
   const retakeFromPreview = React.useCallback(() => {
+    recognitionGen.current += 1;
     setImageUri(null);
     setPendingPickerBase64(null);
     setImageBase64(null);
@@ -319,8 +341,24 @@ export default function PhotoScreen() {
     setError(null);
   }, []);
 
+  const continueWithManualEntry = React.useCallback(() => {
+    recognitionGen.current += 1;
+    pendingAfterVisionConsent.current = null;
+    setVisionConsentOpen(false);
+    setLoading(false);
+    setImageBase64(null);
+    setDishSummary("");
+    setIsBlendedMeal(false);
+    setFoods([{ id: `food-${Date.now()}`, name: "", portion: "1 serving" }]);
+    setStep("review");
+    setError(null);
+  }, []);
+
   const takePhoto = React.useCallback(async () => {
-    if (capturing || loading) return;
+    if (capturing || loading) {
+      setError("Please wait for the current photo action to finish.");
+      return;
+    }
     const ImagePicker = await getImagePicker();
     if (!ImagePicker) {
       setError(
@@ -360,7 +398,10 @@ export default function PhotoScreen() {
   }, [capturing, loading, handlePickedAsset]);
 
   const pickImage = React.useCallback(async () => {
-    if (loading) return;
+    if (loading || capturing) {
+      setError("Please wait for the current photo action to finish.");
+      return;
+    }
     const ImagePicker = await getImagePicker();
     if (!ImagePicker) {
       setError(
@@ -393,10 +434,13 @@ export default function PhotoScreen() {
         setError("Could not select image. Please try again.");
       }
     }
-  }, [loading, handlePickedAsset]);
+  }, [capturing, loading, handlePickedAsset]);
 
   const reAnalyze = () => {
-    if (!imageBase64) return;
+    if (!imageBase64) {
+      runAfterVisionConsent(() => void startAiAnalysis());
+      return;
+    }
     runAfterVisionConsent(() => {
       setAnalyzingHintIndex(0);
       setStep("analyzing");
@@ -479,6 +523,7 @@ export default function PhotoScreen() {
           name: f.name.trim(),
           portion: f.portion,
           ...(f.confidence != null ? { confidence: f.confidence } : {}),
+          ...(f.cookingMethod ? { cookingMethod: f.cookingMethod } : {}),
         })),
         mealPhotoUri: imageUri ?? undefined,
       };
@@ -510,92 +555,88 @@ export default function PhotoScreen() {
       {/* Primary: camera → auto-analyze → confirm */}
       {capturing ? (
         <View style={{ marginBottom: 12 }}>
-          <SproutHeroLoader
-            height={140}
-            size={56}
-            label="Opening camera…"
-          />
+          <SproutHeroLoader height={140} size={56} label="Opening camera…" />
         </View>
       ) : (
-      <Pressable
-        onPress={takePhoto}
-        disabled={loading}
-        accessibilityRole="button"
-        accessibilityLabel="Scan food with the camera"
-        style={{
-          borderRadius: 24,
-          backgroundColor: THEME.primary,
-          padding: 18,
-          minHeight: 140,
-          justifyContent: "space-between",
-          overflow: "hidden",
-          shadowColor: THEME.primary,
-          shadowOffset: { width: 0, height: 8 },
-          shadowOpacity: isDark ? 0.4 : 0.3,
-          shadowRadius: 16,
-          elevation: 8,
-          opacity: loading ? 0.7 : 1,
-          marginBottom: 12,
-        }}
-      >
-        <View
-          pointerEvents="none"
+        <Pressable
+          onPress={takePhoto}
+          disabled={loading}
+          accessibilityRole="button"
+          accessibilityLabel="Scan food with the camera"
           style={{
-            position: "absolute",
-            right: -40,
-            top: -40,
-            width: 160,
-            height: 160,
-            borderRadius: 80,
-            backgroundColor: "rgba(255,255,255,0.08)",
-          }}
-        />
-        <View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            right: 30,
-            bottom: -60,
-            width: 120,
-            height: 120,
-            borderRadius: 60,
-            backgroundColor: "rgba(255,255,255,0.06)",
-          }}
-        />
-        <View
-          style={{
-            width: 52,
-            height: 52,
-            borderRadius: 16,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: "rgba(255,255,255,0.18)",
+            borderRadius: 24,
+            backgroundColor: THEME.primary,
+            padding: 18,
+            minHeight: 140,
+            justifyContent: "space-between",
+            overflow: "hidden",
+            shadowColor: THEME.primary,
+            shadowOffset: { width: 0, height: 8 },
+            shadowOpacity: isDark ? 0.4 : 0.3,
+            shadowRadius: 16,
+            elevation: 8,
+            opacity: loading ? 0.7 : 1,
+            marginBottom: 12,
           }}
         >
-          <Camera size={28} color={THEME.white} strokeWidth={2.3} />
-        </View>
-        <View>
-          <Text
+          <View
+            pointerEvents="none"
             style={{
-              color: THEME.white,
-              fontSize: 22,
-              fontWeight: "800",
-              letterSpacing: -0.4,
+              position: "absolute",
+              right: -40,
+              top: -40,
+              width: 160,
+              height: 160,
+              borderRadius: 80,
+              backgroundColor: "rgba(255,255,255,0.08)",
+            }}
+          />
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              right: 30,
+              bottom: -60,
+              width: 120,
+              height: 120,
+              borderRadius: 60,
+              backgroundColor: "rgba(255,255,255,0.06)",
+            }}
+          />
+          <View
+            style={{
+              width: 52,
+              height: 52,
+              borderRadius: 16,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: "rgba(255,255,255,0.18)",
             }}
           >
-            Scan food
-          </Text>
-          <Text
-            style={{
-              color: "rgba(255,255,255,0.85)",
-              fontSize: 14,
-              marginTop: 3,
-            }}
-          >
-            Take a picture of your meal
-          </Text>
-        </View>
-      </Pressable>
+            <Camera size={28} color={THEME.white} strokeWidth={2.3} />
+          </View>
+          <View>
+            <Text
+              style={{
+                color: THEME.white,
+                fontSize: 22,
+                fontWeight: "800",
+                letterSpacing: -0.4,
+              }}
+            >
+              Scan food
+            </Text>
+            <Text
+              style={{
+                color: "rgba(255,255,255,0.85)",
+                fontSize: 14,
+                marginTop: 3,
+              }}
+            >
+              Take a picture of your meal
+            </Text>
+          </View>
+        </Pressable>
       )}
 
       <View style={{ flexDirection: "row", gap: 12 }}>
@@ -772,6 +813,17 @@ export default function PhotoScreen() {
           Retake / choose another
         </Text>
       </Pressable>
+      <Pressable
+        onPress={continueWithManualEntry}
+        accessibilityRole="button"
+        accessibilityLabel="Enter meal ingredients manually"
+        style={styles.manualEntryBtn}
+      >
+        <Plus size={18} color={THEME.primary} style={{ marginRight: 8 }} />
+        <Text style={{ color: THEME.primary, fontSize: 16, fontWeight: "600" }}>
+          Enter ingredients manually
+        </Text>
+      </Pressable>
     </>
   );
 
@@ -874,8 +926,10 @@ export default function PhotoScreen() {
             >
               Photo AI isn’t configured in this build. Run{" "}
               <Text style={{ fontWeight: "700" }}>pnpm env:sync</Text> then{" "}
-              <Text style={{ fontWeight: "700" }}>pnpm start:clear</Text>{" "}
-              (or <Text style={{ fontWeight: "700" }}>pnpm start:doppler:clear</Text>
+              <Text style={{ fontWeight: "700" }}>pnpm start:clear</Text> (or{" "}
+              <Text style={{ fontWeight: "700" }}>
+                pnpm start:doppler:clear
+              </Text>
               ). You can still confirm the meal manually below.
             </Text>
           </View>
@@ -916,10 +970,7 @@ export default function PhotoScreen() {
         )}
 
         <View
-          style={[
-            styles.mealCard,
-            { backgroundColor: cardBg, borderColor },
-          ]}
+          style={[styles.mealCard, { backgroundColor: cardBg, borderColor }]}
         >
           <Text
             style={{
@@ -939,7 +990,7 @@ export default function PhotoScreen() {
             multiline
             numberOfLines={3}
             textAlignVertical="top"
-            className="native:h-auto h-auto"
+            className="h-auto native:h-auto"
             style={[
               styles.input,
               styles.mealNameInput,
@@ -1007,7 +1058,9 @@ export default function PhotoScreen() {
                   onChangeText={(text) => {
                     const isDrinkGuess = looksLikeBeverage(text);
                     const newPortion =
-                      f.portion === "" ? defaultPortionForFood(text) : f.portion;
+                      f.portion === ""
+                        ? defaultPortionForFood(text)
+                        : f.portion;
                     updateFood(f.id, {
                       name: text,
                       isDrink: isDrinkGuess,
@@ -1016,7 +1069,7 @@ export default function PhotoScreen() {
                   }}
                   placeholder="Ingredient name"
                   editable={!loading}
-                  className="native:h-11 h-11"
+                  className="h-11 native:h-11"
                   style={[
                     styles.input,
                     styles.ingredientNameInput,
@@ -1076,7 +1129,7 @@ export default function PhotoScreen() {
                 f.isDrink ? "e.g. 250ml, 1 can, 1 glass" : PORTION_PLACEHOLDER
               }
               editable={!loading}
-              className="native:h-11 h-11"
+              className="h-11 native:h-11"
               style={[
                 styles.input,
                 styles.portionInput,
@@ -1131,7 +1184,7 @@ export default function PhotoScreen() {
         <SproutHeroLoader
           height={120}
           size={56}
-          label="Computing health score…"
+          label="Computing comparison score…"
         />
       </View>
       <Text
@@ -1156,6 +1209,9 @@ export default function PhotoScreen() {
       onRequestClose={() => {
         pendingAfterVisionConsent.current = null;
         setVisionConsentOpen(false);
+        setError(
+          "Photo analysis was not started. Retry analysis or enter ingredients manually.",
+        );
       }}
     >
       <View
@@ -1168,6 +1224,9 @@ export default function PhotoScreen() {
           onDecline={() => {
             pendingAfterVisionConsent.current = null;
             setVisionConsentOpen(false);
+            setError(
+              "Photo analysis needs consent. You can retry or enter ingredients manually.",
+            );
           }}
           onAgree={async () => {
             setVisionConsentBusy(true);
@@ -1177,6 +1236,12 @@ export default function PhotoScreen() {
               const next = pendingAfterVisionConsent.current;
               pendingAfterVisionConsent.current = null;
               next?.();
+            } catch {
+              pendingAfterVisionConsent.current = null;
+              setVisionConsentOpen(false);
+              setError(
+                "Could not save photo-analysis consent. Retry or enter ingredients manually.",
+              );
             } finally {
               setVisionConsentBusy(false);
             }
@@ -1250,8 +1315,7 @@ export default function PhotoScreen() {
           contentContainerStyle={{
             paddingTop: 16,
             paddingBottom:
-              Math.max(insets.bottom, 16) +
-              (step === "review" ? 100 : 16),
+              Math.max(insets.bottom, 16) + (step === "review" ? 100 : 16),
           }}
           keyboardShouldPersistTaps="handled"
         >
@@ -1278,7 +1342,7 @@ export default function PhotoScreen() {
               onPress={() => void calculateMealScore()}
               disabled={!canCalculate}
               accessibilityRole="button"
-              accessibilityLabel="Get health score"
+              accessibilityLabel="Get FoodScan comparison score"
               style={{
                 flexDirection: "row",
                 alignItems: "center",
@@ -1297,7 +1361,7 @@ export default function PhotoScreen() {
             >
               <Search size={18} color="#fff" style={{ marginRight: 8 }} />
               <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>
-                Get health score
+                Get comparison score
               </Text>
             </Pressable>
           </View>
@@ -1398,6 +1462,13 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 2,
     marginTop: 12,
+  },
+  manualEntryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 14,
+    marginTop: 4,
   },
 
   photoPreview: {

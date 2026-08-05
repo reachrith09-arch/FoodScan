@@ -37,8 +37,8 @@ import {
   getWeeklyReportCard,
 } from "@/lib/analytics";
 import {
-  getGamificationSnapshot,
   type GamificationSnapshot,
+  getGamificationSnapshot,
 } from "@/lib/gamification";
 import { getPendingBarcodes } from "@/lib/offline";
 import { syncPendingLookups } from "@/lib/offline-sync";

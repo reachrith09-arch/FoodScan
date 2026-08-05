@@ -1,3 +1,4 @@
+import type { ShoppingListItem } from "@/lib/shopping-list";
 import type { ReactionLogEntry } from "@/types/analytics";
 import type { HealthProfile } from "@/types/food";
 
@@ -9,10 +10,15 @@ export interface UserDataExportPayload {
   favoritesCount: number;
   reactionsCount: number;
   reactions: ReactionLogEntry[];
+  shoppingList: ShoppingListItem[];
   settings: { units: string; colorScheme: string };
 }
 
-function listLine(label: string, items: string[] | undefined, empty = "None"): string {
+function listLine(
+  label: string,
+  items: string[] | undefined,
+  empty = "None",
+): string {
   const v = items?.map((s) => s.trim()).filter(Boolean) ?? [];
   return `• ${label}: ${v.length ? v.join(", ") : empty}`;
 }
@@ -65,7 +71,9 @@ function humanizeColorScheme(s: string): string {
 }
 
 /** Plain-language summary for Share sheet / messages (human-readable only). */
-export function formatUserDataExportForShare(data: UserDataExportPayload): string {
+export function formatUserDataExportForShare(
+  data: UserDataExportPayload,
+): string {
   const p = data.profile;
   const lines: string[] = [];
 
@@ -103,12 +111,24 @@ export function formatUserDataExportForShare(data: UserDataExportPayload): strin
     for (const r of data.reactions.slice(0, 10)) {
       const sev = `severity ${r.severity}/5`;
       const sym = (r.symptoms ?? []).join(", ") || "symptoms logged";
-      const whenR = new Date(r.timestamp).toLocaleDateString(undefined, { dateStyle: "short" });
+      const whenR = new Date(r.timestamp).toLocaleDateString(undefined, {
+        dateStyle: "short",
+      });
       lines.push(`  – ${whenR}: ${sym} (${sev})`);
     }
     if (data.reactions.length > 10) {
       lines.push(`  … and ${data.reactions.length - 10} more not listed here.`);
     }
+  }
+
+  lines.push("");
+  lines.push(`Shopping list (${data.shoppingList.length})`);
+  if (data.shoppingList.length > 0) {
+    for (const item of data.shoppingList) {
+      lines.push(`• ${item.completed ? "Completed" : "Active"}: ${item.name}`);
+    }
+  } else {
+    lines.push("• No shopping list items saved.");
   }
 
   lines.push("");

@@ -27,6 +27,7 @@ import {
   setAiThirdPartySharingConsent,
 } from "@/lib/ai-third-party-consent";
 import { createReceiptTrip } from "@/lib/receipt-resolve";
+import { rememberStoreFromReceipt } from "@/lib/preferred-store";
 import { setReceiptTrip } from "@/lib/receipt-trip-store";
 import {
   isReceiptOcrAvailable,
@@ -258,6 +259,7 @@ export default function ReceiptScanScreen() {
         imageUri,
       });
       setReceiptTrip(trip);
+      void rememberStoreFromReceipt(storeName.trim() || null);
       router.push("/receipt-trip");
     } catch {
       setError("Could not start this trip. Try again.");

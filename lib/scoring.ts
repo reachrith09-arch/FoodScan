@@ -1,5 +1,6 @@
 import { SYNERGY_RULES } from "@/data/additive-synergy";
 import { getRegulationComparisons } from "@/data/regulations";
+import { assessAdditives } from "@/lib/additive-evidence";
 import { computeHealthRisks } from "@/lib/health-risks";
 import { parseIngredientsList } from "@/lib/ingredients";
 import { scoreBand } from "@/lib/score-style";
@@ -16,6 +17,8 @@ import type {
   SynergyWarning,
   UltraProcessedScore,
 } from "@/types/food";
+
+export const SCORING_VERSION = 3;
 
 function clamp01(n: number): number {
   return Math.min(1, Math.max(0, n));
@@ -37,11 +40,7 @@ function normalizeText(s: string): string {
 function profileBlob(profile: HealthProfile | null): string {
   if (!profile) return "";
   return normalizeText(
-    [
-      ...(profile.conditions ?? []),
-      ...(profile.goals ?? []),
-      ...(profile.dietaryPreferences ?? []),
-    ].join(" "),
+    [...(profile.goals ?? []), ...(profile.dietaryPreferences ?? [])].join(" "),
   );
 }
 
@@ -50,60 +49,38 @@ function blobHas(blob: string, ...terms: string[]): boolean {
 }
 
 /**
- * Profile-driven multipliers for nutrition penalties / boosts.
- * Conditions and goals amplify the nutrients that matter most for that person.
+ * User-selected goals and dietary preferences can gently change emphasis.
+ * Diagnosed conditions do not alter the numeric score because individual
+ * clinical needs cannot be inferred from a condition label alone.
  */
 export function getNutritionSensitivity(profile: HealthProfile | null): {
   sugar: number;
   sodium: number;
   kcal: number;
-  proteinBoost: number;
   labels: string[];
 } {
   const blob = profileBlob(profile);
   let sugar = 1;
   let sodium = 1;
   let kcal = 1;
-  let proteinBoost = 1;
   const labels: string[] = [];
 
-  if (
-    blobHas(
-      blob,
-      "diabetes",
-      "diabetic",
-      "blood sugar",
-      "type 1",
-      "type 2",
-      "t1d",
-      "t2d",
-      "pcos",
-    )
-  ) {
-    sugar = Math.max(sugar, 1.65);
+  // Gentle preference emphasis only — not individualized clinical dosing.
+  if (blobHas(blob, "blood sugar", "low sugar", "blood sugar control")) {
+    sugar = Math.max(sugar, 1.15);
     labels.push("blood sugar");
-  }
-  if (blobHas(blob, "blood sugar control")) {
-    sugar = Math.max(sugar, 1.55);
-    if (!labels.includes("blood sugar")) labels.push("blood sugar");
   }
 
   if (
     blobHas(
       blob,
-      "hypertension",
-      "high blood pressure",
       "blood pressure",
-      "high bp",
-      "kidney",
-      "renal",
-      "ckd",
-      "heart disease",
       "heart health",
+      "low sodium",
       "lower blood pressure",
     )
   ) {
-    sodium = Math.max(sodium, 1.55);
+    sodium = Math.max(sodium, 1.15);
     labels.push("sodium-sensitive");
   }
 
@@ -113,26 +90,19 @@ export function getNutritionSensitivity(profile: HealthProfile | null): {
       "weight loss",
       "lose weight",
       "fat loss",
-      "high cholesterol",
       "lower cholesterol",
       "heart health",
-      "heart disease",
     )
   ) {
-    kcal = Math.max(kcal, 1.4);
-    sugar = Math.max(sugar, 1.25);
+    kcal = Math.max(kcal, 1.12);
+    sugar = Math.max(sugar, 1.08);
     labels.push("calorie-aware");
   }
 
-  if (blobHas(blob, "kidney", "renal", "ckd")) {
-    proteinBoost = 0.25;
-    labels.push("kidney");
-  }
+  if (blobHas(blob, "low sugar")) sugar = Math.max(sugar, 1.15);
+  if (blobHas(blob, "low sodium")) sodium = Math.max(sodium, 1.15);
 
-  if (blobHas(blob, "low sugar")) sugar = Math.max(sugar, 1.35);
-  if (blobHas(blob, "low sodium")) sodium = Math.max(sodium, 1.35);
-
-  return { sugar, sodium, kcal, proteinBoost, labels };
+  return { sugar, sodium, kcal, labels };
 }
 
 function extractIngredientKeys(product: ProductResult): string[] {
@@ -310,52 +280,52 @@ function computeUltraProcessed(
 ): UltraProcessedScore {
   if (product.nova_group != null) {
     const g = product.nova_group;
+    // Softer continuous mapping: processing informs the blend but is not a
+    // proxy for overall nutritional quality (minimally processed can still be
+    // energy-dense; some processed foods can supply useful nutrients).
     if (g === 1)
       return {
-        score: 10,
+        score: 12,
         label: "low",
         rationale: "NOVA group 1 (minimally processed).",
       };
     if (g === 2)
       return {
-        score: 35,
+        score: 28,
         label: "moderate",
         rationale: "NOVA group 2 (processed culinary ingredient).",
       };
     if (g === 3)
       return {
-        score: 65,
+        score: 48,
         label: "high",
         rationale: "NOVA group 3 (processed food).",
       };
     return {
-      score: 90,
+      score: 68,
       label: "ultra",
       rationale: "NOVA group 4 (ultra-processed).",
     };
   }
 
-  const additivesCount =
-    product.additives_n ?? product.additives_tags?.length ?? 0;
+  // Do not use additive count here — additives are scored separately via
+  // regulatory/evidence signals. Fallback uses ingredient-list complexity only.
   const ingredientCount = parseIngredientsList(product.ingredients_text).length;
   const hasManyE = ingredientKeys.filter((k) => /^e\d{3,4}/.test(k)).length;
-
-  const score = clamp100(
-    20 + additivesCount * 6 + ingredientCount * 1.5 + hasManyE * 4,
-  );
+  const score = clamp100(18 + Math.min(40, ingredientCount * 1.4) + hasManyE);
   const label: UltraProcessedScore["label"] =
-    score >= 80
+    score >= 72
       ? "ultra"
-      : score >= 60
+      : score >= 52
         ? "high"
-        : score >= 35
+        : score >= 30
           ? "moderate"
           : "low";
   return {
     score,
     label,
     rationale:
-      "Estimated from additive count, E-number density, and ingredient list complexity (NOVA not available).",
+      "Estimated from ingredient-list complexity because NOVA was unavailable. Additive count is not used for this estimate.",
   };
 }
 
@@ -404,6 +374,7 @@ function computeSubscores(
   product: ProductResult,
   ultraProcessed: UltraProcessedScore,
   synergyWarnings: SynergyWarning[],
+  regulationComparisons: RegulationComparison[],
   healthRisks: ReturnType<typeof computeHealthRisks>,
   dietCompat: DietCompatibilityResult[],
   dataConfidence: ScoreDataConfidence,
@@ -481,7 +452,7 @@ function computeSubscores(
   }
   if (proteinG != null) {
     const baseBoost = proteinG >= 10 ? 8 : proteinG >= 5 ? 3 : 0;
-    const boost = Math.round(baseBoost * sens.proteinBoost);
+    const boost = baseBoost;
     nutrition += boost;
     if (boost)
       drivers.push({
@@ -489,16 +460,6 @@ function computeSubscores(
         impact: boost,
         detail: `Protein content (${round1(proteinG)}g/100g).`,
       });
-    // Kidney: high protein is not a free boost — mild caution instead.
-    if (sens.proteinBoost < 0.5 && proteinG >= 10) {
-      const caution = 8;
-      nutrition -= caution;
-      drivers.push({
-        label: "Protein (kidney)",
-        impact: -caution,
-        detail: `Higher protein (${round1(proteinG)}g/100g) — caution with kidney disease.`,
-      });
-    }
   }
   if (kcal != null) {
     const base = kcal > 500 ? 14 : kcal > 400 ? 10 : kcal > 350 ? 6 : 0;
@@ -534,35 +495,43 @@ function computeSubscores(
 
   const additivesCount =
     product.additives_n ?? product.additives_tags?.length ?? 0;
-  // Steeper additive curve — many E-numbers should hurt more.
-  const additives = clamp100(
-    92 - additivesCount * 9 - synergyWarnings.length * 12,
+  const additiveEvidence = assessAdditives(
+    additivesCount,
+    regulationComparisons,
+    synergyWarnings,
   );
-  if (additivesCount >= 3)
+  const additives = additiveEvidence.score;
+  if (additiveEvidence.bannedCount > 0 || additiveEvidence.restrictedCount > 0)
+    drivers.push({
+      label: "Additive evidence",
+      impact: -Math.min(20, additiveEvidence.penalty),
+      detail: `${additiveEvidence.restrictedCount} restricted and ${additiveEvidence.bannedCount} banned regulatory comparison${additiveEvidence.restrictedCount + additiveEvidence.bannedCount === 1 ? "" : "s"} detected. Status depends on region, use and dose.`,
+    });
+  else if (additivesCount > 0 && additiveEvidence.penalty > 0)
     drivers.push({
       label: "Additives",
-      impact: -Math.min(30, 8 + additivesCount * 3),
-      detail: `${additivesCount} additives detected.`,
+      impact: -Math.min(4, additiveEvidence.penalty),
+      detail: `${additivesCount} additive${additivesCount === 1 ? "" : "s"} listed. Count alone is a small uncertainty signal—many additives support safety or preservation.`,
     });
-  if (synergyWarnings.length > 0)
+  if (additiveEvidence.synergyPenalty > 0)
     drivers.push({
-      label: "Synergy",
-      impact: -12 * synergyWarnings.length,
-      detail: "Potential additive pairing concerns.",
+      label: "Additive interactions",
+      impact: -additiveEvidence.synergyPenalty,
+      detail: "Confidence-weighted additive pairing signals were detected.",
     });
 
   const processing = clamp100(100 - ultraProcessed.score);
   if (ultraProcessed.label === "ultra")
     drivers.push({
       label: "Ultra-processed",
-      impact: -30,
-      detail: ultraProcessed.rationale,
+      impact: -10,
+      detail: `${ultraProcessed.rationale} Processing is one comparison factor among several and does not cap the overall score.`,
     });
   else if (ultraProcessed.label === "high")
     drivers.push({
       label: "Processed",
-      impact: -15,
-      detail: ultraProcessed.rationale,
+      impact: -7,
+      detail: `${ultraProcessed.rationale} Processing alone does not determine nutritional quality.`,
     });
 
   const prefs = (profile?.dietaryPreferences ?? []).map(normalizeText);
@@ -623,37 +592,21 @@ export function analyzeProduct(
     product,
     ultraProcessed,
     synergyWarnings,
+    regulationComparisons,
     healthRisks,
     dietCompatibility,
     dataConfidence,
   );
 
-  // Nutrition-weighted overall; processing still matters but doesn't dominate.
-  // overall = 0.26×nutrition + 0.22×allergens + 0.20×additives + 0.22×processing + 0.10×diet_fit
+  // FoodScan v3: nutrition leads. Additives use evidence/regulatory context;
+  // processing (incl. NOVA) is one weighted factor with no processing ceiling.
+  // The result is an algorithmic comparison—not a clinical food-quality grade.
   let overall =
-    subscores.nutrition * 0.26 +
-    subscores.allergens * 0.22 +
-    subscores.additives * 0.2 +
-    subscores.processing * 0.22 +
+    subscores.nutrition * 0.45 +
+    subscores.allergens * 0.2 +
+    subscores.additives * 0.1 +
+    subscores.processing * 0.15 +
     subscores.dietFit * 0.1;
-
-  // Soft ceilings — well-made packaged foods can score in the 60s–70s; junk still capped.
-  if (ultraProcessed.label === "ultra" && overall > 64) {
-    drivers.push({
-      label: "UPF ceiling",
-      impact: -(Math.round(overall) - 64),
-      detail:
-        "Ultra-processed foods are capped so they can't reach excellent, but better packaged options can still score reasonably.",
-    });
-    overall = 64;
-  } else if (ultraProcessed.label === "high" && overall > 78) {
-    drivers.push({
-      label: "Processing ceiling",
-      impact: -(Math.round(overall) - 78),
-      detail: "Highly processed foods are capped below excellent.",
-    });
-    overall = 78;
-  }
 
   if (overall > dataConfidence.scoreCap) {
     drivers.push({
@@ -661,8 +614,8 @@ export function analyzeProduct(
       impact: -(Math.round(overall) - dataConfidence.scoreCap),
       detail:
         dataConfidence.missing.length > 0
-          ? `Incomplete product data (missing ${dataConfidence.missing.join(", ")}). Score capped until more fields are known.`
-          : "Incomplete product data. Score capped until more fields are known.",
+          ? `Incomplete product data (missing ${dataConfidence.missing.join(", ")}). Comparison capped for missing fields—not because of processing level.`
+          : "Incomplete product data. Comparison capped for missing fields—not because of processing level.",
     });
     overall = dataConfidence.scoreCap;
   }
@@ -677,6 +630,7 @@ export function analyzeProduct(
     .sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact));
 
   return {
+    scoringVersion: SCORING_VERSION,
     overallScore,
     overallLabel,
     subscores,

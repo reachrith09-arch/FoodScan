@@ -1,10 +1,19 @@
 import { router } from "expo-router";
-import { ArrowLeft, ScanBarcode, Settings, User } from "lucide-react-native";
+import { ArrowLeft, Settings, User } from "lucide-react-native";
 import * as React from "react";
-import { Pressable, Text as RNText, useColorScheme, View } from "react-native";
+import {
+  Image,
+  Pressable,
+  Text as RNText,
+  useColorScheme,
+  View,
+} from "react-native";
 import { Text } from "@/components/ui/text";
 import { THEME } from "@/lib/theme";
 import { FONT } from "@/lib/typography";
+
+/** Relative require — Metro often fails on `@/` aliases for image assets. */
+const appLogo = require("../assets/images/icon.png");
 
 type AppHeaderProps = {
   /** Screen title shown in the header (defaults to FoodScan). */
@@ -86,18 +95,17 @@ export function AppHeader({
             <ArrowLeft size={20} color={iconColor} strokeWidth={2} />
           </Pressable>
         ) : showBrandMark ? (
-          <View
+          <Image
+            source={appLogo}
+            accessibilityLabel="FoodScan"
             style={{
               width: 40,
               height: 40,
-              borderRadius: 20,
-              backgroundColor: THEME.primary,
-              alignItems: "center",
-              justifyContent: "center",
+              borderRadius: 12,
+              overflow: "hidden",
             }}
-          >
-            <ScanBarcode size={20} color={THEME.white} strokeWidth={2.2} />
-          </View>
+            resizeMode="cover"
+          />
         ) : null}
         <View className={showBack || showBrandMark ? "ml-3 flex-1" : "flex-1"}>
           <RNText

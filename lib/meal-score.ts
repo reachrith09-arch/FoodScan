@@ -4,11 +4,17 @@
  * Supports portions: 100g, 50ml, 1 cup, 1/2 cup, 2 bowls, 1 serving, plain numbers.
  *
  * For blended meals (smoothies, stews, stir-fries) the score is computed as a
- * confidence-weighted blend of all individual food components, so a meal that is
+ * portion-weighted blend of all individual food components, so a meal that is
  * 60% rice and 40% chicken gets a score proportional to those ratios.
  */
-import type { HealthProfile, Nutriments, ProductAnalysis, ProductResult } from "@/types/food";
+
 import { analyzeProduct } from "@/lib/scoring";
+import type {
+  HealthProfile,
+  Nutriments,
+  ProductAnalysis,
+  ProductResult,
+} from "@/types/food";
 
 // ─── Portion parsing ──────────────────────────────────────────────────────────
 
@@ -188,11 +194,11 @@ const NUT_KEYS = [
  * Merge multiple foods into a single virtual product.
  *
  * Weighting strategy:
- * - Nutrition: portion-weight × confidence-weight combined
- *   (a food that is 60g but only 55% confidence contributes less than
- *    60g at 95% confidence — mirrors similarity-based detection weighting)
+ * - Nutrition: portion-weighted. Recognition confidence is informational and
+ *   must not change a food's nutritional contribution.
  * - Additives & allergens: union across all foods (conservative/safe)
- * - Processing: worst NOVA group (conservative)
+ * - Processing: portion-weighted NOVA (not max), so a small ultra-processed
+ *   garnish does not dominate the meal's processing signal
  */
 function mergeMealToProduct(items: MealItem[]): ProductResult {
   const totalGrams = items.reduce((s, i) => s + i.portionGrams, 0);
@@ -200,20 +206,19 @@ function mergeMealToProduct(items: MealItem[]): ProductResult {
     return items[0]?.product ?? ({} as ProductResult);
   }
 
-  // Compute combined weight for each item: portion fraction × normalised confidence
-  const rawWeights = items.map((item) => {
-    const portionFraction = item.portionGrams / totalGrams;
-    // Confidence 0–100 → 0.4–1.0 range so even uncertain items contribute
-    const confidenceFactor = 0.4 + (((item.confidence ?? 100) / 100) * 0.6);
-    return portionFraction * confidenceFactor;
-  });
+  // Confidence describes recognition uncertainty, not food quantity. Using it
+  // here made identical meals score differently across AI runs.
+  const rawWeights = items.map((item) => item.portionGrams / totalGrams);
 
   const totalWeight = rawWeights.reduce((s, w) => s + w, 0);
-  const weights = rawWeights.map((w) => (totalWeight > 0 ? w / totalWeight : 1 / items.length));
+  const weights = rawWeights.map((w) =>
+    totalWeight > 0 ? w / totalWeight : 1 / items.length,
+  );
 
   const additiveSet = new Set<string>();
   const allergenSet = new Set<string>();
-  let worstNova = 1;
+  let novaWeightedSum = 0;
+  let novaWeightTotal = 0;
   const weighted: Record<string, number> = {};
   for (const k of NUT_KEYS) weighted[k] = 0;
 
@@ -226,8 +231,15 @@ function mergeMealToProduct(items: MealItem[]): ProductResult {
     for (const a of product.additives_tags ?? []) additiveSet.add(a);
     for (const a of product.allergens_tags ?? []) allergenSet.add(a);
     const nova = product.nova_group;
-    if (typeof nova === "number" && nova > worstNova) worstNova = nova;
+    if (typeof nova === "number" && nova >= 1 && nova <= 4) {
+      novaWeightedSum += nova * w;
+      novaWeightTotal += w;
+    }
   }
+  const blendedNova =
+    novaWeightTotal > 0
+      ? Math.max(1, Math.min(4, Math.round(novaWeightedSum / novaWeightTotal)))
+      : undefined;
 
   const first = items[0].product;
   const nameList = items.map((i) => i.product.product_name).filter(Boolean);
@@ -241,7 +253,8 @@ function mergeMealToProduct(items: MealItem[]): ProductResult {
         ? nameList[0]
         : blended
           ? `Blended meal (${nameList.slice(0, 3).join(", ")}${nameList.length > 3 ? "…" : ""})`
-          : nameList.slice(0, 2).join(" + ") + (nameList.length > 2 ? ` + ${nameList.length - 2} more` : ""),
+          : nameList.slice(0, 2).join(" + ") +
+            (nameList.length > 2 ? ` + ${nameList.length - 2} more` : ""),
     nutriments: {
       ...first.nutriments,
       "energy-kcal_100g": weighted["energy-kcal_100g"],
@@ -257,7 +270,7 @@ function mergeMealToProduct(items: MealItem[]): ProductResult {
     additives_tags: Array.from(additiveSet),
     additives_n: additiveSet.size,
     allergens_tags: Array.from(allergenSet),
-    nova_group: worstNova,
+    ...(blendedNova != null ? { nova_group: blendedNova } : {}),
     ingredients_text: items
       .map((i) => i.product.ingredients_text)
       .filter(Boolean)
@@ -279,10 +292,8 @@ export function getMergedMealProduct(items: MealItem[]): ProductResult {
 /**
  * Compute a single health score for a meal (multiple foods with portions).
  *
- * For blended meals the score is a confidence-weighted combination of all
- * component foods — matching how AI similarity detection systems work:
- * a high-confidence detection of an unhealthy ingredient contributes more
- * to the overall score than a low-confidence one.
+ * For blended meals the score is a portion-weighted combination of all
+ * component foods. Recognition confidence remains display-only.
  */
 export function computeMealScore(
   items: MealItem[],
@@ -291,7 +302,11 @@ export function computeMealScore(
   if (items.length === 0) {
     return analyzeProduct(profile, {} as ProductResult);
   }
-  if (items.length === 1 && items[0].portionGrams === 100 && !items[0].confidence) {
+  if (
+    items.length === 1 &&
+    items[0].portionGrams === 100 &&
+    !items[0].confidence
+  ) {
     return analyzeProduct(profile, items[0].product);
   }
   const merged = mergeMealToProduct(items);

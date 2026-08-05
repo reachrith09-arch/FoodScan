@@ -6,6 +6,7 @@ import {
   formatUserDataExportForShare,
   type UserDataExportPayload,
 } from "@/lib/format-export-share";
+import { clearShoppingList, getShoppingList } from "@/lib/shopping-list";
 import type { HealthProfile, ScanResult } from "@/types/food";
 
 const KEYS = {
@@ -164,6 +165,7 @@ export async function resetUserData(): Promise<void> {
     "REACTIONS",
     "DAILY_SUMMARIES",
     "PRODUCT_CACHE",
+    "MEAL_RECOGNITION_CACHE_V1",
     "PENDING_BARCODES",
     "GAMIFICATION",
   ]);
@@ -183,6 +185,12 @@ export async function resetUserData(): Promise<void> {
     // optional
   }
   try {
+    await import("@/lib/recipe-service").then((m) => m.clearSavedRecipes());
+  } catch {
+    // optional
+  }
+  await clearShoppingList();
+  try {
     await import("@/lib/widget-data").then((m) => m.refreshHomeWidget());
   } catch {
     // widget optional
@@ -199,12 +207,34 @@ export function hasMinimumProfile(profile: HealthProfile | null): boolean {
   );
 }
 
+async function migrateStoredScores(
+  list: ScanResult[],
+  storageKey: string,
+): Promise<ScanResult[]> {
+  const { analyzeProduct, SCORING_VERSION } = await import("@/lib/scoring");
+  if (
+    !list.some((result) => result.analysis?.scoringVersion !== SCORING_VERSION)
+  ) {
+    return list;
+  }
+  const profile = await getHealthProfile();
+  const migrated = list.map((result) => {
+    if (result.analysis?.scoringVersion === SCORING_VERSION) return result;
+    const analysis = analyzeProduct(profile, result.product);
+    return { ...result, analysis, healthRisks: analysis.healthRisks };
+  });
+  await AsyncStorage.setItem(storageKey, JSON.stringify(migrated));
+  return migrated;
+}
+
 export async function getScanHistory(): Promise<ScanResult[]> {
   const raw = await AsyncStorage.getItem(KEYS.SCAN_HISTORY);
   if (!raw) return [];
   try {
     const list = JSON.parse(raw) as ScanResult[];
-    return Array.isArray(list) ? list : [];
+    return Array.isArray(list)
+      ? await migrateStoredScores(list, KEYS.SCAN_HISTORY)
+      : [];
   } catch {
     return [];
   }
@@ -246,7 +276,9 @@ export async function getFavorites(): Promise<ScanResult[]> {
   if (!raw) return [];
   try {
     const list = JSON.parse(raw) as ScanResult[];
-    return Array.isArray(list) ? list : [];
+    return Array.isArray(list)
+      ? await migrateStoredScores(list, KEYS.FAVORITES)
+      : [];
   } catch {
     return [];
   }
@@ -296,13 +328,15 @@ export async function setFavoriteNote(
 }
 
 export async function exportUserData(): Promise<string> {
-  const [profile, history, favorites, settings, reactions] = await Promise.all([
-    getHealthProfile(),
-    getScanHistory(),
-    getFavorites(),
-    getSettings(),
-    import("@/lib/reactions").then((m) => m.getReactions()),
-  ]);
+  const [profile, history, favorites, settings, reactions, shoppingList] =
+    await Promise.all([
+      getHealthProfile(),
+      getScanHistory(),
+      getFavorites(),
+      getSettings(),
+      import("@/lib/reactions").then((m) => m.getReactions()),
+      getShoppingList(),
+    ]);
   const payload: UserDataExportPayload = {
     exportedAt: new Date().toISOString(),
     profile,
@@ -310,6 +344,7 @@ export async function exportUserData(): Promise<string> {
     favoritesCount: favorites.length,
     reactionsCount: reactions.length,
     reactions: reactions.slice(0, 100),
+    shoppingList,
     settings: { units: settings.units, colorScheme: settings.colorScheme },
   };
   return formatUserDataExportForShare(payload);

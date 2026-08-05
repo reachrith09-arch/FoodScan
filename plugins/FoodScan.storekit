@@ -1,0 +1,88 @@
+{
+  "identifier" : "A1B2C3D4",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "2148A1B2",
+      "localizations" : [
+
+      ],
+      "name" : "FoodScan Pro",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "7.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "B3C4D5E6",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "FoodScan Pro billed monthly.",
+              "displayName" : "FoodScan Pro Monthly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "MS",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "FoodScan Pro Monthly",
+          "subscriptionGroupID" : "2148A1B2",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "49.99",
+          "familyShareable" : false,
+          "groupNumber" : 2,
+          "internalID" : "C4D5E6F7",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "FoodScan Pro billed annually.",
+              "displayName" : "FoodScan Pro Annual",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "YS",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "FoodScan Pro Annual",
+          "subscriptionGroupID" : "2148A1B2",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

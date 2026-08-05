@@ -24,7 +24,11 @@ export function scoreBand(score: number): ScoreBand {
 }
 
 export function scoreBandLabel(score: number): string {
-  return scoreBand(score).toUpperCase();
+  const band = scoreBand(score);
+  if (band === "excellent") return "STRONGER MATCH";
+  if (band === "good") return "GOOD MATCH";
+  if (band === "caution") return "MIXED MATCH";
+  return "WEAKER MATCH";
 }
 
 /** Shared color language for gauges, badges, and bars. */
@@ -78,8 +82,11 @@ export function scorePalette(score: number): ScorePalette {
   };
 }
 
-/** Title-case label for insights heroes (“Caution”, “Good”, …). */
+/** Comparative title used in insights and result summaries. */
 export function scoreBandTitle(score: number): string {
   const b = scoreBand(score);
-  return b.charAt(0).toUpperCase() + b.slice(1);
+  if (b === "excellent") return "Stronger match";
+  if (b === "good") return "Good match";
+  if (b === "caution") return "Mixed match";
+  return "Weaker match";
 }

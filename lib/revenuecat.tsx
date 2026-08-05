@@ -31,7 +31,7 @@ function probeRevenueCatNativeModule(): boolean {
   );
 }
 
-const DEFAULT_ENTITLEMENT_ID = "pro";
+const DEFAULT_ENTITLEMENT_ID = "FoodScan Pro";
 const FREE_DAILY_SCANS = 5;
 
 function resolveEntitlementId(): string {
@@ -704,11 +704,19 @@ export function SubscriptionProvider({
         if (/cancel|cancelled|canceled|purchase.?cancelled/i.test(msg)) {
           return isProRef.current;
         }
+        const offeringsEmpty =
+          /configuration|offerings.?empty|none of the products|error 23|couldn’t be fetched|could not be fetched/i.test(
+            msg,
+          );
         Alert.alert(
-          "Purchase couldn’t finish",
-          isLikelyNetworkError(msg)
-            ? "Check your connection and try again. If you were charged, tap Restore Purchases in Settings."
-            : "Something went wrong with the App Store. Try again, or Restore Purchases in Settings if you already subscribed.",
+          offeringsEmpty ? "Paywall products unavailable" : "Purchase couldn’t finish",
+          offeringsEmpty
+            ? __DEV__
+              ? "Simulator can’t load MS/YS unless StoreKit is active. In Xcode: open ios/FoodScan.xcworkspace → Product → Scheme → Edit Scheme → Run → Options → StoreKit Configuration = FoodScan.storekit → Product → Run (⌘R). Then try View paywall again."
+              : "Subscription products aren’t available from the App Store yet. Try again later, or Restore Purchases if you already subscribed."
+            : isLikelyNetworkError(msg)
+              ? "Check your connection and try again. If you were charged, tap Restore Purchases in Settings."
+              : "Something went wrong with the App Store. Try again, or Restore Purchases in Settings if you already subscribed.",
         );
         return false;
       }

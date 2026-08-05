@@ -2,12 +2,15 @@ import { useRouter } from "expo-router";
 import {
   Award,
   CalendarDays,
+  ChefHat,
+  ChevronRight,
   Compass,
   Flame,
   Gauge,
   Gem,
   Layers,
   Leaf,
+  type LucideIcon,
   Moon,
   Search,
   Sparkles,
@@ -17,23 +20,21 @@ import {
   Trophy,
   UtensilsCrossed,
   Zap,
-  type LucideIcon,
 } from "lucide-react-native";
-import * as React from "react";
 import { Pressable, Text as RNText, View } from "react-native";
 import { GreenHero, useSurface } from "@/components/ui-surface";
+import {
+  CHATS_PER_QUEST,
+  CHATS_PER_SEAL,
+  MAX_BONUS_CHATS,
+} from "@/lib/assistant-credits";
 import type {
   BadgeIconKey,
   ChallengeIconKey,
   ChallengeProgress,
   GamificationSnapshot,
 } from "@/lib/gamification";
-import {
-  CHATS_PER_QUEST,
-  CHATS_PER_SEAL,
-  MAX_BONUS_CHATS,
-} from "@/lib/assistant-credits";
-import { nextQuestAction, nextSealAction } from "@/lib/gamification";
+import { nextQuestAction } from "@/lib/gamification";
 import { THEME } from "@/lib/theme";
 
 const BADGE_ICONS: Record<BadgeIconKey, LucideIcon> = {
@@ -399,7 +400,7 @@ export function SealsPanel({
   );
 }
 
-/** Compact Insights teaser — open streak hero left, quest/seal buttons right. */
+/** Insights hero — streak plus the two highest-value weekly destinations. */
 export function GamificationCard({
   snapshot,
   isDark,
@@ -410,24 +411,22 @@ export function GamificationCard({
   const router = useRouter();
   const dayWord = snapshot.currentStreak === 1 ? "day" : "days";
   const questHint = nextQuestAction(snapshot.challenges);
-  const sealHint = nextSealAction(snapshot.badges);
 
   return (
     <View style={{ marginBottom: 16 }}>
-      <GreenHero isDark={isDark} minHeight={168}>
+      <GreenHero isDark={isDark} minHeight={184}>
         <View
           style={{
             flexDirection: "row",
             alignItems: "stretch",
             justifyContent: "space-between",
-            gap: 14,
+            gap: 12,
           }}
         >
           <View
             style={{
-              flex: 1,
+              width: "28%",
               minWidth: 0,
-              maxWidth: "44%",
               justifyContent: "center",
             }}
             accessibilityLabel={
@@ -485,28 +484,115 @@ export function GamificationCard({
 
           <View
             style={{
-              width: "50%",
-              minWidth: 150,
+              flex: 1,
+              minWidth: 0,
               gap: 8,
               justifyContent: "center",
             }}
           >
             <HeroLink
-              icon={Target}
-              title="Weekly quests"
-              subtitle={questHint}
-              onPress={() => router.push("/weekly-quests")}
+              icon={CalendarDays}
+              title="Weekly digest"
+              subtitle="Patterns and one clear action"
+              onPress={() => router.push("/weekly-digest")}
             />
             <HeroLink
-              icon={Award}
-              title="Seal collection"
-              subtitle={sealHint}
-              onPress={() => router.push("/seals")}
+              icon={ChefHat}
+              title="Recipe book"
+              subtitle="Cook from meals you scanned"
+              onPress={() => router.push("/recipes")}
             />
           </View>
         </View>
       </GreenHero>
+      <View
+        style={{
+          width: "100%",
+          gap: 10,
+          marginTop: 10,
+        }}
+      >
+        <CompactLink
+          icon={Target}
+          title="Quests"
+          subtitle={questHint}
+          isDark={isDark}
+          onPress={() => router.push("/weekly-quests")}
+        />
+        <CompactLink
+          icon={Award}
+          title="Goals"
+          subtitle="Edit your health goals"
+          isDark={isDark}
+          onPress={() => router.push("/(tabs)/profile")}
+        />
+      </View>
     </View>
+  );
+}
+
+function CompactLink({
+  icon: Icon,
+  title,
+  subtitle,
+  isDark,
+  onPress,
+}: {
+  icon: LucideIcon;
+  title: string;
+  subtitle: string;
+  isDark: boolean;
+  onPress: () => void;
+}) {
+  const { cardBg, border, textPrimary, textMuted } = useSurface(isDark);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${subtitle}`}
+      style={{
+        width: "100%",
+        minHeight: 64,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        borderRadius: 18,
+        borderWidth: isDark ? 1 : 0,
+        borderColor: border,
+        backgroundColor: cardBg,
+        paddingHorizontal: 14,
+        paddingVertical: 11,
+        ...(!isDark ? THEME.shadowCard : null),
+      }}
+    >
+      <View
+        style={{
+          width: 40,
+          height: 40,
+          borderRadius: 13,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: isDark ? "rgba(34,197,94,0.16)" : THEME.primaryLight,
+        }}
+      >
+        <Icon size={19} color={THEME.primaryBright} strokeWidth={2.2} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <RNText
+          numberOfLines={1}
+          style={{ color: textPrimary, fontSize: 14, fontWeight: "800" }}
+        >
+          {title}
+        </RNText>
+        <RNText
+          numberOfLines={1}
+          style={{ color: textMuted, fontSize: 11.5, marginTop: 3 }}
+        >
+          {subtitle}
+        </RNText>
+      </View>
+      <ChevronRight size={15} color={THEME.primaryBright} strokeWidth={2.4} />
+    </Pressable>
   );
 }
 
@@ -526,44 +612,70 @@ function HeroLink({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${subtitle}`}
-      style={({ pressed }) => ({
-        flex: 1,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-        paddingVertical: 12,
-        paddingHorizontal: 12,
-        borderRadius: 18,
-        backgroundColor: pressed
-          ? "rgba(255,255,255,0.18)"
-          : "rgba(255,255,255,0.12)",
-      })}
     >
-      <Icon size={18} color={THEME.white} strokeWidth={2} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <RNText
+      {({ pressed }) => (
+        <View
           style={{
-            color: THEME.white,
-            fontSize: 14,
-            fontWeight: "700",
-            letterSpacing: -0.2,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            minHeight: 60,
+            paddingVertical: 9,
+            paddingLeft: 8,
+            paddingRight: 9,
+            borderRadius: 16,
+            backgroundColor: pressed
+              ? "rgba(255,255,255,0.28)"
+              : "rgba(255,255,255,0.2)",
+            borderWidth: 1,
+            borderColor: pressed
+              ? "rgba(255,255,255,0.45)"
+              : "rgba(255,255,255,0.32)",
           }}
-          numberOfLines={1}
         >
-          {title}
-        </RNText>
-        <RNText
-          style={{
-            color: "rgba(255,255,255,0.82)",
-            fontSize: 12,
-            fontWeight: "500",
-            marginTop: 2,
-          }}
-          numberOfLines={1}
-        >
-          {subtitle}
-        </RNText>
-      </View>
+          <View
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 10,
+              backgroundColor: "rgba(255,255,255,0.2)",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Icon size={16} color={THEME.white} strokeWidth={2.2} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <RNText
+              style={{
+                color: THEME.white,
+                fontSize: 13.5,
+                fontWeight: "700",
+                letterSpacing: -0.2,
+              }}
+              numberOfLines={2}
+            >
+              {title}
+            </RNText>
+            <RNText
+              style={{
+                color: "rgba(255,255,255,0.85)",
+                fontSize: 11.5,
+                fontWeight: "500",
+                marginTop: 2,
+              }}
+              numberOfLines={2}
+            >
+              {subtitle}
+            </RNText>
+          </View>
+          <ChevronRight
+            size={14}
+            color="rgba(255,255,255,0.85)"
+            strokeWidth={2.4}
+          />
+        </View>
+      )}
     </Pressable>
   );
 }

@@ -86,7 +86,7 @@ export function ResultHeader({
     const name = getScanResultTitle(display);
     const score = display.analysis?.overallScore ?? 0;
     void Share.share({
-      message: `${name} — Health score: ${score}/100. Analyzed with FoodScan.`,
+      message: `${name} — FoodScan comparison score: ${score}/100. Algorithmic comparison—not a clinical health grade.`,
       title: "FoodScan result",
     });
   };

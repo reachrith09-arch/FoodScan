@@ -1,77 +1,123 @@
+import * as Haptics from "expo-haptics";
 import { Flame } from "lucide-react-native";
 import * as React from "react";
 import { Modal, Pressable, Text as RNText, View } from "react-native";
 import Animated, {
   Easing,
+  interpolate,
   runOnJS,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withRepeat,
   withSequence,
   withTiming,
 } from "react-native-reanimated";
 import {
   consumeStreakCelebration,
+  consumeStreakPreviewFlag,
   peekPendingStreakCelebration,
   subscribeStreakCelebration,
 } from "@/lib/gamification";
 import { THEME } from "@/lib/theme";
+import { FONT } from "@/lib/typography";
+
+const EMBER = "#ea580c";
+const EMBER_DEEP = "#9a3412";
 
 /**
- * Global one-shot streak celebration: pops in, holds briefly, then fades out.
+ * Streak — rising flame from bottom, day count punches in. Not a paper ticket.
  */
 export function StreakCelebrationHost() {
   const [days, setDays] = React.useState<number | null>(null);
+  const [shownDays, setShownDays] = React.useState(0);
   const visible = days != null && days > 0;
 
   const opacity = useSharedValue(0);
-  const scale = useSharedValue(0.7);
-  const flameY = useSharedValue(12);
+  const flameY = useSharedValue(80);
+  const flameScale = useSharedValue(0.6);
+  const flicker = useSharedValue(0);
+  const count = useSharedValue(0);
+  const copy = useSharedValue(0);
 
   const dismiss = React.useCallback(() => {
+    const wasPreview = consumeStreakPreviewFlag();
     setDays(null);
-    void consumeStreakCelebration();
+    setShownDays(0);
+    if (!wasPreview) void consumeStreakCelebration();
+  }, []);
+
+  const bumpHaptic = React.useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+  }, []);
+
+  const syncCount = React.useCallback((n: number) => {
+    setShownDays(Math.max(0, Math.round(n)));
   }, []);
 
   const play = React.useCallback(
     (streakDays: number) => {
       if (streakDays <= 0) return;
       setDays(streakDays);
+      setShownDays(0);
+
       opacity.value = 0;
-      scale.value = 0.7;
-      flameY.value = 18;
+      flameY.value = 90;
+      flameScale.value = 0.55;
+      flicker.value = 0;
+      count.value = 0;
+      copy.value = 0;
 
       opacity.value = withSequence(
-        withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) }),
-        withDelay(1600, withTiming(0, { duration: 380 })),
-      );
-      scale.value = withSequence(
-        withTiming(1.08, { duration: 320, easing: Easing.out(Easing.cubic) }),
-        withTiming(1, { duration: 180 }),
+        withTiming(1, { duration: 200 }),
         withDelay(
-          1400,
-          withTiming(0.92, {
-            duration: 380,
-            easing: Easing.in(Easing.quad),
+          2200,
+          withTiming(0, { duration: 300 }, (finished) => {
+            if (finished) runOnJS(dismiss)();
           }),
         ),
       );
-      flameY.value = withSequence(
-        withTiming(-6, { duration: 340, easing: Easing.out(Easing.quad) }),
-        withTiming(0, { duration: 220 }),
-        withDelay(
-          1500,
-          withTiming(
-            -10,
-            { duration: 360 },
-            (finished) => {
-              if (finished) runOnJS(dismiss)();
-            },
-          ),
+
+      flameY.value = withTiming(0, {
+        duration: 480,
+        easing: Easing.out(Easing.cubic),
+      });
+      flameScale.value = withSequence(
+        withTiming(1.15, { duration: 420, easing: Easing.out(Easing.cubic) }),
+        withTiming(
+          1,
+          { duration: 160 },
+          (finished) => {
+            if (finished) runOnJS(bumpHaptic)();
+          },
         ),
       );
+      flicker.value = withDelay(
+        400,
+        withRepeat(
+          withSequence(
+            withTiming(1, { duration: 280 }),
+            withTiming(0, { duration: 280 }),
+          ),
+          3,
+          false,
+        ),
+      );
+
+      count.value = withDelay(
+        280,
+        withTiming(streakDays, {
+          duration: Math.min(800, 200 + streakDays * 80),
+          easing: Easing.out(Easing.cubic),
+        }),
+      );
+      copy.value = withDelay(
+        360,
+        withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) }),
+      );
     },
-    [dismiss, flameY, opacity, scale],
+    [bumpHaptic, copy, count, dismiss, flameScale, flameY, flicker, opacity],
   );
 
   React.useEffect(() => {
@@ -82,13 +128,36 @@ export function StreakCelebrationHost() {
     return unsub;
   }, [play]);
 
+  useAnimatedReaction(
+    () => count.value,
+    (v) => {
+      runOnJS(syncCount)(v);
+    },
+  );
+
   const backdropStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value * 0.55,
+    opacity: opacity.value * 0.62,
   }));
 
-  const cardStyle = useAnimatedStyle(() => ({
+  const washStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value * 0.85,
+  }));
+
+  const flameStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
-    transform: [{ scale: scale.value }, { translateY: flameY.value }],
+    transform: [
+      { translateY: flameY.value },
+      {
+        scale:
+          flameScale.value *
+          (1 + interpolate(flicker.value, [0, 1], [0, 0.04])),
+      },
+    ],
+  }));
+
+  const copyStyle = useAnimatedStyle(() => ({
+    opacity: copy.value * opacity.value,
+    transform: [{ translateY: interpolate(copy.value, [0, 1], [16, 0]) }],
   }));
 
   if (!visible) return null;
@@ -101,22 +170,25 @@ export function StreakCelebrationHost() {
       statusBarTranslucent
       onRequestClose={dismiss}
     >
-      <View
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          alignItems: "center",
-          paddingHorizontal: 28,
-        }}
-        pointerEvents="box-none"
-      >
+      <View style={{ flex: 1 }} pointerEvents="box-none">
+        <Animated.View
+          style={[
+            { ...absoluteFill, backgroundColor: "#1a0a04" },
+            backdropStyle,
+          ]}
+        />
         <Animated.View
           style={[
             {
-              ...absoluteFill,
-              backgroundColor: "#0a1a10",
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: "55%",
+              backgroundColor: EMBER_DEEP,
+              opacity: 0.35,
             },
-            backdropStyle,
+            washStyle,
           ]}
         />
         <Pressable
@@ -125,76 +197,82 @@ export function StreakCelebrationHost() {
           accessibilityRole="button"
           accessibilityLabel="Dismiss streak celebration"
         />
-        <Animated.View
-          style={[
-            {
-              minWidth: 220,
-              maxWidth: 300,
-              borderRadius: 28,
-              backgroundColor: THEME.primary,
-              paddingVertical: 28,
-              paddingHorizontal: 28,
-              alignItems: "center",
-              shadowColor: THEME.primaryDark,
-              shadowOffset: { width: 0, height: 12 },
-              shadowOpacity: 0.35,
-              shadowRadius: 24,
-              elevation: 12,
-            },
-            cardStyle,
-          ]}
+
+        <View
+          style={{
+            flex: 1,
+            justifyContent: "flex-end",
+            alignItems: "center",
+            paddingBottom: 72,
+          }}
+          pointerEvents="box-none"
         >
-          <View
-            style={{
-              width: 72,
-              height: 72,
-              borderRadius: 36,
-              backgroundColor: "rgba(255,255,255,0.18)",
-              alignItems: "center",
-              justifyContent: "center",
-              marginBottom: 14,
-            }}
+          <Animated.View
+            style={[
+              {
+                width: 96,
+                height: 96,
+                borderRadius: 48,
+                backgroundColor: "rgba(234,88,12,0.2)",
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: 18,
+              },
+              flameStyle,
+            ]}
           >
-            <Flame size={40} color={THEME.white} fill={THEME.white} />
-          </View>
-          <RNText
-            style={{
-              color: THEME.white,
-              fontSize: 15,
-              fontWeight: "700",
-              letterSpacing: 0.4,
-              textTransform: "uppercase",
-              opacity: 0.9,
-            }}
-          >
-            Streak
-          </RNText>
-          <RNText
-            style={{
-              color: THEME.white,
-              fontSize: 44,
-              fontWeight: "800",
-              letterSpacing: -1.5,
-              marginTop: 4,
-            }}
-          >
-            {days} day{days === 1 ? "" : "s"}
-          </RNText>
-          <RNText
-            style={{
-              color: "rgba(255,255,255,0.88)",
-              fontSize: 14,
-              fontWeight: "600",
-              textAlign: "center",
-              marginTop: 8,
-              lineHeight: 20,
-            }}
-          >
-            {days === 1
-              ? "Nice start — come back tomorrow to keep it going."
-              : "You’re on a roll. Keep logging to grow it."}
-          </RNText>
-        </Animated.View>
+            <Flame size={52} color={EMBER} fill={EMBER} strokeWidth={1.2} />
+          </Animated.View>
+
+          <Animated.View style={[{ alignItems: "center" }, copyStyle]}>
+            <RNText
+              style={{
+                color: "rgba(255,220,190,0.85)",
+                fontSize: 13,
+                fontFamily: FONT.medium,
+                letterSpacing: 0.3,
+              }}
+            >
+              Streak
+            </RNText>
+            <RNText
+              style={{
+                color: THEME.white,
+                fontSize: 48,
+                fontFamily: FONT.bold,
+                letterSpacing: -1.6,
+                marginTop: 4,
+              }}
+            >
+              {shownDays}
+              <RNText
+                style={{
+                  color: "rgba(255,255,255,0.75)",
+                  fontSize: 22,
+                  fontFamily: FONT.semibold,
+                }}
+              >
+                {" "}
+                day{shownDays === 1 ? "" : "s"}
+              </RNText>
+            </RNText>
+            <RNText
+              style={{
+                color: "rgba(255,230,210,0.8)",
+                fontSize: 14,
+                fontFamily: FONT.regular,
+                textAlign: "center",
+                marginTop: 8,
+                lineHeight: 20,
+                paddingHorizontal: 32,
+              }}
+            >
+              {days === 1
+                ? "Logged today. Same time tomorrow keeps it alive."
+                : "Keep logging on consecutive days to grow it."}
+            </RNText>
+          </Animated.View>
+        </View>
       </View>
     </Modal>
   );

@@ -9,12 +9,14 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "bundleIdentifier": "com.foodscan.app",
+      "bundleIdentifier": "com.atlosmedia.foodscan",
       "appleTeamId": "25G8H8C6V8",
       "usesAppleSignIn": false,
       "supportsTablet": true,
       "entitlements": {
-        "com.apple.security.application-groups": ["group.com.foodscan.app"]
+        "com.apple.security.application-groups": [
+          "group.com.altosmedia.foodscan"
+        ]
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -24,7 +26,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#BDE1C8",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -35,7 +37,7 @@
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO"
       ],
-      "package": "com.foodscan.app"
+      "package": "com.atlosmedia.foodscan"
     },
     "web": {
       "output": "static",
@@ -69,7 +71,8 @@
           }
         }
       ],
-      "@bacons/apple-targets"
+      "@bacons/apple-targets",
+      "./plugins/withStoreKitConfig.js"
     ],
     "experiments": {
       "typedRoutes": true,

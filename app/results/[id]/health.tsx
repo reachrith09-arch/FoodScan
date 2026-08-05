@@ -1,6 +1,11 @@
 import { useFocusEffect } from "@react-navigation/native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { AlertTriangle, Info, ShieldAlert, Sparkles } from "lucide-react-native";
+import {
+  AlertTriangle,
+  Info,
+  ShieldAlert,
+  Sparkles,
+} from "lucide-react-native";
 import * as React from "react";
 import { Pressable, Text as RNText, useColorScheme, View } from "react-native";
 import { FoodAssistantChat } from "@/components/food-assistant-chat";
@@ -64,12 +69,12 @@ export default function HealthScreen() {
   if (!isPro) {
     return (
       <ProFeaturePaywall
-        title="Health insights"
-        subtitle="See how this product fits your allergies, conditions, and goals."
+        title="Profile notes"
+        subtitle="Educational notes on how this product may relate to your allergies, conditions, and goals—not medical advice."
         icon={Sparkles}
         benefits={[
-          "Personalized risk notes for your profile",
-          "Allergy and condition alerts",
+          "Educational notes for your saved profile",
+          "Allergy and preference alerts",
           "Clear explanations tied to your goals",
         ]}
         onClose={() => router.back()}
@@ -93,14 +98,14 @@ export default function HealthScreen() {
         header={
           <ResultHeader
             display={result}
-            title="Health insights"
+            title="Profile notes"
             onChatOpen={() => setChatOpen(true)}
           />
         }
       >
         <ResultIntro
-          title="Health notes"
-          subtitle="Risks and insights tied to your profile."
+          title="Profile notes"
+          subtitle="Educational relevance for your profile—not medical advice or a treatment plan."
         />
 
         <Pressable

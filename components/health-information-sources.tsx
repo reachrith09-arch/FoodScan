@@ -5,11 +5,10 @@ import { Text } from "@/components/ui/text";
 
 /**
  * Plain-language methodology; keep in sync with `analyzeProduct` in lib/scoring.ts
- * (weights: nutrition 22%, allergens 23%, additives 22%, processing 25%, diet fit 8%;
- * nutrition penalties scale with conditions/goals; UPF and incomplete data cap the overall score).
+ * (weights: nutrition 45%, allergens 20%, additives 10%, processing 15%, diet fit 10%).
  */
 export const HEALTH_SCORE_METHODOLOGY =
-  "The overall score is 0–100 and combines five parts calculated on your device: nutrition (22%), allergen safety for your profile (23%), additives (22%), how processed the product appears (25%), and diet fit with your preferences (8%). Ultra-processed foods are capped so they cannot score as strongly as whole foods. Nutrition penalties for sugar, sodium, fat, and calories are stronger when your profile includes related conditions or goals (for example diabetes or high blood pressure). When key nutrition or processing data is missing, we lower confidence and cap the score. Labels: 80+ excellent, 65–79 good, 40–64 caution, below 40 avoid. We use ingredient and nutrition data from the product when available (often from Open Food Facts). This is for information only—not medical advice.";
+  "The FoodScan score is an algorithm-based comparison tool, not an absolute measure of how healthy a food is, a validated clinical instrument, or medical advice. It combines nutrition (45%), allergen safety for the profile you entered (20%), evidence-weighted additive context (10%), processing as one factor (15%), and fit with your stated dietary preferences (10%). Additive count alone has little effect; stronger signals come from confidence-rated interaction rules and differences in regulatory status, which can vary by region, permitted use, and dose—many additives exist for safety or preservation. NOVA processing categories contribute continuously but never impose a score ceiling, because processing level alone does not determine nutritional quality. Diagnosed conditions are surfaced as educational notes and do not change the numeric score; goals and preferences only gently shift emphasis. Missing product data lowers confidence and may cap the result for incomplete fields—not for processing. Photo meals are estimates because portions, preparation, hidden ingredients, and oils may not be visible; FoodScan shows a confidence indicator when available. Scores are for relative comparison within FoodScan and have not been clinically validated or formally benchmarked against other nutrition-quality frameworks.";
 
 /** Authoritative references for nutrition labeling, dietary guidance, and scoring-related concepts. */
 export const HEALTH_INFORMATION_SOURCES: { label: string; url: string }[] = [
@@ -65,8 +64,8 @@ export function HealthInformationSources({ isDark }: { isDark?: boolean }) {
         accessibilityState={{ expanded: open }}
         accessibilityLabel={
           open
-            ? "Hide health score methodology and citations"
-            : "Show health score methodology and citations"
+            ? "Hide FoodScan score methodology and citations"
+            : "Show FoodScan score methodology and citations"
         }
         style={({ pressed }) => ({
           flexDirection: "row",

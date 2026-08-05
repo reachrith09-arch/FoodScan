@@ -173,6 +173,8 @@ export interface RegulationComparison {
 }
 
 export interface ProductAnalysis {
+  /** Incremented when FoodScan's comparison methodology changes. */
+  scoringVersion?: number;
   overallScore: number; // 0-100
   overallLabel: "excellent" | "good" | "caution" | "avoid";
   subscores: Subscores;
@@ -200,11 +202,34 @@ export interface ScoreDataConfidence {
   scoreCap: number;
 }
 
+/**
+ * Informational cooking metadata inferred from a meal photo.
+ * This is future-only context and must not affect nutrition or meal scoring.
+ */
+export type CookingMethod =
+  | "raw"
+  | "boiled"
+  | "steamed"
+  | "baked"
+  | "roasted"
+  | "grilled"
+  | "fried"
+  | "sauteed"
+  | "poached"
+  | "braised"
+  | "stewed"
+  | "smoked"
+  | "microwaved"
+  | "slow-cooked"
+  | "pressure-cooked";
+
 /** One line from AI vision + user edits on the photo scan confirm step. */
 export interface MealIngredientLine {
   name: string;
   portion?: string;
   confidence?: number;
+  /** Informational/future-only; intentionally excluded from score calculations. */
+  cookingMethod?: CookingMethod;
 }
 
 /**

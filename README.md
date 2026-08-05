@@ -45,6 +45,20 @@ You can start developing by editing the files inside the **app** directory. This
 - **Online product lookup**: When a product isn't in Open Food Facts, the backend automatically searches the web for product info. Requires Supabase plus `SERPER_API_KEY` in Supabase secrets. Deploy the `lookup-product-online` Edge Function to enable.
 - **Food label OCR** — Describe food → Label photo reads name, ingredients, and per-100g nutrition via vision AI (`EXPO_PUBLIC_OPENAI_API_KEY` and/or Edge `read-nutrition-label`). Edit fields, then Analyze.
 - **Receipt scan** — Scan tab → Receipt → photo of a grocery receipt. OCR extracts store + food lines (`EXPO_PUBLIC_OPENAI_API_KEY` and/or Edge `read-receipt`; deploy with `pnpm run deploy:read-receipt`). Trip screen scores each match and suggests better swaps biased to that store’s private brands.
+- **Recipe service** — The Pro recipe book turns confirmed photo meals into persisted recipe suggestions. `fetch-recipe` retrieves and normalizes Spoonacular recipes when configured; the app falls back to detailed recipes from TheMealDB before using bundled offline content. `adapt-recipe` makes bounded AI substitutions while preserving allergy warnings. Ingredients can be added to the free shopping list, and online recipes link back to their original source. Provider keys remain in Supabase Edge secrets.
+
+### Recipe service via Supabase
+
+Set `SPOONACULAR_API_KEY` and `OPENAI_API_KEY` as Edge secrets, then deploy both functions:
+
+```bash
+npx supabase link --project-ref your-project-ref
+npx supabase secrets set SPOONACULAR_API_KEY=your-spoonacular-key
+npx supabase secrets set OPENAI_API_KEY=your-openai-key
+pnpm run deploy:recipe-service
+```
+
+The mobile client only needs `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`. Do not add either provider secret to `.env` or any `EXPO_PUBLIC_*` variable.
 
 ### Meal photo AI via Supabase (recommended — keys stay off the device)
 
@@ -101,6 +115,16 @@ The `recognize-food` Edge Function runs vision **on the server**. The app calls 
 
 8. **Client**: Prefer **no** `EXPO_PUBLIC_OPENAI_API_KEY` in production (vision stays on Supabase). If you do set a client key for dev, **`EXPO_PUBLIC_OPENAI_VISION_FALLBACK` defaults off** so a failed Edge call (e.g. OpenAI quota on the server) does not immediately retry the same key in the app. Set `EXPO_PUBLIC_OPENAI_VISION_FALLBACK=1` only if you intentionally want that retry. Optional **`EXPO_PUBLIC_OPENAI_VISION_MODEL`** (default **`gpt-4o-mini`**) must match a **vision** model id from OpenAI.
 9. Restart Metro (`pnpm run start:local:clear` or your Doppler workflow) and rebuild the dev client if needed.
+
+## Benchmark FoodScan vs Nutri-Score / HSR
+
+Compare FoodScan scores to Open Food Facts Nutri-Score grades and an FSANZ-style Health Star Rating approximation on thousands of products:
+
+```bash
+pnpm run benchmark:scores -- --per-grade 500 --page-size 50
+```
+
+Results land in `scripts/benchmark-output/latest-report.md` (CSV/JSON dumps are gitignored). Be polite to the Open Food Facts API—rate limits (HTTP 503/401) are common; the script retries with backoff.
 
 ## Get a fresh project
 

@@ -1,4 +1,4 @@
-import { readImageUriAsBase64 } from "@/lib/image-base64";
+import { normalizeImageToJpegBase64 } from "@/lib/image-base64";
 
 /** Remove data-URL prefix if present; vision APIs want raw base64 only. */
 export function stripBase64Payload(input: string): string {
@@ -7,10 +7,16 @@ export function stripBase64Payload(input: string): string {
   return (m ? m[1] : t).replace(/\s/g, "");
 }
 
-export type VisionMime = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
+export type VisionMime =
+  | "image/jpeg"
+  | "image/png"
+  | "image/gif"
+  | "image/webp";
 
 /** OpenAI vision accepts jpeg, png, gif, webp — not HEIC. */
-export function detectVisionMimeFromBase64(b64: string): VisionMime | "unsupported" {
+export function detectVisionMimeFromBase64(
+  b64: string,
+): VisionMime | "unsupported" {
   const clean = b64.replace(/\s/g, "");
   const head = clean.slice(0, 28);
   if (head.startsWith("/9j")) return "image/jpeg";
@@ -24,7 +30,8 @@ export function detectVisionMimeFromBase64(b64: string): VisionMime | "unsupport
 function isLikelyHeicOrHeif(cleanB64: string): boolean {
   try {
     const chunk = cleanB64.slice(0, 48);
-    const pad = chunk.length % 4 === 0 ? "" : "=".repeat(4 - (chunk.length % 4));
+    const pad =
+      chunk.length % 4 === 0 ? "" : "=".repeat(4 - (chunk.length % 4));
     const bin = atob(chunk + pad);
     if (bin.length < 12) return false;
     return (
@@ -50,23 +57,22 @@ export function visionDataUrlForOpenAI(b64: string): string | null {
 }
 
 export type VisionResolve =
-  | { ok: true; base64: string }
+  | { ok: true; base64: string; uri: string }
   | { ok: false; reason: "unreadable" | "heic" };
 
 /**
- * Picker base64 and/or file read — no native image-manipulator (avoids extra rebuilds).
+ * Normalize through the platform decoder before vision. This converts HEIC/HEIF
+ * and gives us a base64 fallback when a temporary picker URI cannot be read.
  */
 export async function resolveBase64ForVision(
   uri: string,
   pickerBase64: string | null,
 ): Promise<VisionResolve> {
-  let raw = pickerBase64?.trim() || null;
-  if (!raw) raw = await readImageUriAsBase64(uri);
-  if (!raw) return { ok: false, reason: "unreadable" };
-  const base64 = stripBase64Payload(raw).replace(/\s/g, "");
-  if (base64.length < 80) return { ok: false, reason: "unreadable" };
-  if (detectVisionMimeFromBase64(base64) === "unsupported") {
-    return { ok: false, reason: "heic" };
-  }
-  return { ok: true, base64 };
+  const normalized = await normalizeImageToJpegBase64(uri, pickerBase64);
+  if (!normalized) return { ok: false, reason: "unreadable" };
+  return {
+    ok: true,
+    base64: stripBase64Payload(normalized.base64),
+    uri: normalized.uri,
+  };
 }

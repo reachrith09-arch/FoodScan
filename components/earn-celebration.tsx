@@ -1,26 +1,32 @@
-import { Award, Target } from "lucide-react-native";
+import * as Haptics from "expo-haptics";
+import { Check } from "lucide-react-native";
 import * as React from "react";
 import { Modal, Pressable, Text as RNText, View } from "react-native";
 import Animated, {
   Easing,
+  interpolate,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
   withSequence,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
 import {
   consumeEarnCelebration,
+  isPreviewCelebrationId,
   peekPendingEarnCelebrations,
   peekPendingStreakCelebration,
   subscribeEarnCelebration,
   type EarnCelebration,
 } from "@/lib/gamification";
 import { THEME } from "@/lib/theme";
+import { FONT } from "@/lib/typography";
 
 /**
- * Lightweight seal/quest moment after a scan. Waits for streak overlay if needed.
+ * Seal = centered wax coin slam.
+ * Quest = top toast with fill bar + check.
  */
 export function EarnCelebrationHost() {
   const queueRef = React.useRef<EarnCelebration[]>([]);
@@ -29,8 +35,20 @@ export function EarnCelebrationHost() {
   const [current, setCurrent] = React.useState<EarnCelebration | null>(null);
   const visible = current != null;
 
+  // Shared
   const opacity = useSharedValue(0);
-  const scale = useSharedValue(0.85);
+
+  // Seal motion
+  const coinScale = useSharedValue(0.2);
+  const coinRotate = useSharedValue(-28);
+  const coinY = useSharedValue(-40);
+  const ring = useSharedValue(0);
+  const sealText = useSharedValue(0);
+
+  // Quest motion
+  const toastX = useSharedValue(40);
+  const bar = useSharedValue(0);
+  const check = useSharedValue(0);
 
   const drainRef = React.useRef<() => void>(() => {});
 
@@ -39,42 +57,131 @@ export function EarnCelebrationHost() {
     currentRef.current = null;
     setCurrent(null);
     playingRef.current = false;
-    if (id) void consumeEarnCelebration(id);
+    if (id && !isPreviewCelebrationId(id)) void consumeEarnCelebration(id);
     setTimeout(() => drainRef.current(), 220);
   }, []);
+
+  const bumpHaptic = React.useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  }, []);
+
+  const playSeal = React.useCallback(
+    (item: EarnCelebration) => {
+      opacity.value = 0;
+      coinScale.value = 0.15;
+      coinRotate.value = -32;
+      coinY.value = -48;
+      ring.value = 0;
+      sealText.value = 0;
+
+      opacity.value = withSequence(
+        withTiming(1, { duration: 160 }),
+        withDelay(
+          2300,
+          withTiming(0, { duration: 260 }, (finished) => {
+            if (finished) runOnJS(finish)();
+          }),
+        ),
+      );
+
+      coinY.value = withSpring(0, { damping: 12, stiffness: 220, mass: 0.7 });
+      coinRotate.value = withSequence(
+        withTiming(8, { duration: 220, easing: Easing.out(Easing.cubic) }),
+        withTiming(-3, { duration: 100 }),
+        withTiming(0, { duration: 90 }),
+      );
+      coinScale.value = withSequence(
+        withTiming(1.18, { duration: 200, easing: Easing.out(Easing.cubic) }),
+        withTiming(0.92, { duration: 90 }),
+        withTiming(
+          1,
+          { duration: 110 },
+          (finished) => {
+            if (finished) runOnJS(bumpHaptic)();
+          },
+        ),
+      );
+      ring.value = withDelay(
+        180,
+        withTiming(1, { duration: 720, easing: Easing.out(Easing.cubic) }),
+      );
+      sealText.value = withDelay(
+        280,
+        withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) }),
+      );
+    },
+    [
+      bumpHaptic,
+      coinRotate,
+      coinScale,
+      coinY,
+      finish,
+      opacity,
+      ring,
+      sealText,
+    ],
+  );
+
+  const playQuest = React.useCallback(
+    (item: EarnCelebration) => {
+      opacity.value = 0;
+      toastX.value = 56;
+      bar.value = 0;
+      check.value = 0;
+
+      opacity.value = withSequence(
+        withTiming(1, { duration: 140 }),
+        withDelay(
+          2200,
+          withTiming(0, { duration: 240 }, (finished) => {
+            if (finished) runOnJS(finish)();
+          }),
+        ),
+      );
+
+      toastX.value = withSpring(0, { damping: 18, stiffness: 200, mass: 0.75 });
+      bar.value = withDelay(
+        120,
+        withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) }),
+      );
+      check.value = withDelay(
+        720,
+        withSequence(
+          withTiming(1.2, { duration: 140, easing: Easing.out(Easing.cubic) }),
+          withTiming(
+            1,
+            { duration: 100 },
+            (finished) => {
+              if (finished) runOnJS(bumpHaptic)();
+            },
+          ),
+        ),
+      );
+    },
+    [bar, bumpHaptic, check, finish, opacity, toastX],
+  );
 
   const play = React.useCallback(
     (item: EarnCelebration) => {
       playingRef.current = true;
       currentRef.current = item;
       setCurrent(item);
-      opacity.value = 0;
-      scale.value = 0.85;
-
-      opacity.value = withSequence(
-        withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) }),
-        withDelay(1700, withTiming(0, { duration: 320 })),
-      );
-      scale.value = withSequence(
-        withTiming(1.04, { duration: 280, easing: Easing.out(Easing.cubic) }),
-        withTiming(1, { duration: 160 }),
-        withDelay(
-          1500,
-          withTiming(
-            0.94,
-            { duration: 300, easing: Easing.in(Easing.quad) },
-            (finished) => {
-              if (finished) runOnJS(finish)();
-            },
-          ),
-        ),
-      );
+      if (item.kind === "seal") playSeal(item);
+      else playQuest(item);
     },
-    [finish, opacity, scale],
+    [playQuest, playSeal],
   );
 
   const drain = React.useCallback(async () => {
     if (playingRef.current) return;
+    const nextPreview = queueRef.current.find((e) =>
+      isPreviewCelebrationId(e.id),
+    );
+    if (nextPreview) {
+      queueRef.current = queueRef.current.filter((e) => e.id !== nextPreview.id);
+      play(nextPreview);
+      return;
+    }
     const streakPending = await peekPendingStreakCelebration();
     if (streakPending != null && streakPending > 0) {
       setTimeout(() => drainRef.current(), 2800);
@@ -93,7 +200,11 @@ export function EarnCelebrationHost() {
     (item: EarnCelebration) => {
       if (currentRef.current?.id === item.id) return;
       if (queueRef.current.some((e) => e.id === item.id)) return;
-      queueRef.current.push(item);
+      if (isPreviewCelebrationId(item.id)) {
+        queueRef.current.unshift(item);
+      } else {
+        queueRef.current.push(item);
+      }
       void drain();
     },
     [drain],
@@ -108,19 +219,48 @@ export function EarnCelebrationHost() {
   }, [enqueue]);
 
   const backdropStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value * 0.45,
+    opacity: opacity.value * (current?.kind === "seal" ? 0.5 : 0.28),
   }));
 
-  const cardStyle = useAnimatedStyle(() => ({
+  const coinStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: coinY.value },
+      { scale: coinScale.value },
+      { rotate: `${coinRotate.value}deg` },
+    ],
+  }));
+
+  const ringStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(ring.value, [0, 0.2, 1], [0, 0.6, 0]),
+    transform: [{ scale: interpolate(ring.value, [0, 1], [0.7, 1.7]) }],
+  }));
+
+  const sealCopyStyle = useAnimatedStyle(() => ({
+    opacity: sealText.value,
+    transform: [
+      { translateY: interpolate(sealText.value, [0, 1], [10, 0]) },
+    ],
+  }));
+
+  const toastStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
-    transform: [{ scale: scale.value }],
+    transform: [{ translateX: toastX.value }],
+  }));
+
+  const barStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleX: Math.max(0.001, bar.value) }],
+  }));
+
+  const checkStyle = useAnimatedStyle(() => ({
+    opacity: check.value === 0 ? 0 : 1,
+    transform: [{ scale: check.value === 0 ? 0.4 : check.value }],
   }));
 
   if (!visible || !current) return null;
 
   const isSeal = current.kind === "seal";
-  const Icon = isSeal ? Award : Target;
-  const eyebrow = isSeal ? "Seal earned" : "Quest cleared";
+  const accent = current.accent || THEME.primary;
+  const mark = current.seal ?? "FS";
 
   return (
     <Modal
@@ -130,20 +270,12 @@ export function EarnCelebrationHost() {
       statusBarTranslucent
       onRequestClose={finish}
     >
-      <View
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          alignItems: "center",
-          paddingHorizontal: 28,
-        }}
-        pointerEvents="box-none"
-      >
+      <View style={{ flex: 1 }} pointerEvents="box-none">
         <Animated.View
           style={[
             {
               ...absoluteFill,
-              backgroundColor: "#0a1a10",
+              backgroundColor: isSeal ? "#0a120e" : "#0c1210",
             },
             backdropStyle,
           ]}
@@ -154,89 +286,218 @@ export function EarnCelebrationHost() {
           accessibilityRole="button"
           accessibilityLabel="Dismiss celebration"
         />
-        <Animated.View
-          style={[
-            {
-              minWidth: 220,
-              maxWidth: 300,
-              borderRadius: 28,
-              backgroundColor: current.accent || THEME.primary,
-              paddingVertical: 26,
-              paddingHorizontal: 26,
-              alignItems: "center",
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 12 },
-              shadowOpacity: 0.28,
-              shadowRadius: 22,
-              elevation: 12,
-            },
-            cardStyle,
-          ]}
-        >
+
+        {isSeal ? (
           <View
             style={{
-              width: 68,
-              height: 68,
-              borderRadius: 34,
-              backgroundColor: "rgba(255,255,255,0.18)",
-              alignItems: "center",
+              flex: 1,
               justifyContent: "center",
-              marginBottom: 12,
+              alignItems: "center",
+              paddingHorizontal: 28,
             }}
+            pointerEvents="box-none"
           >
-            <Icon size={34} color={THEME.white} strokeWidth={2.2} />
-          </View>
-          <RNText
-            style={{
-              color: THEME.white,
-              fontSize: 13,
-              fontWeight: "700",
-              letterSpacing: 0.5,
-              textTransform: "uppercase",
-              opacity: 0.9,
-            }}
-          >
-            {eyebrow}
-          </RNText>
-          <RNText
-            style={{
-              color: THEME.white,
-              fontSize: 22,
-              fontWeight: "800",
-              letterSpacing: -0.4,
-              marginTop: 6,
-              textAlign: "center",
-            }}
-          >
-            {current.title}
-          </RNText>
-          {isSeal && current.seal ? (
-            <RNText
+            <View
               style={{
-                color: "rgba(255,255,255,0.85)",
-                fontSize: 13,
-                fontWeight: "800",
-                letterSpacing: 1.2,
-                marginTop: 6,
+                width: 140,
+                height: 140,
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: 20,
               }}
             >
-              {current.seal}
-            </RNText>
-          ) : null}
-          <RNText
+              <Animated.View
+                style={[
+                  {
+                    position: "absolute",
+                    width: 120,
+                    height: 120,
+                    borderRadius: 60,
+                    borderWidth: 2,
+                    borderColor: accent,
+                  },
+                  ringStyle,
+                ]}
+              />
+              <Animated.View
+                style={[
+                  {
+                    width: 112,
+                    height: 112,
+                    borderRadius: 56,
+                    backgroundColor: accent,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderWidth: 5,
+                    borderColor: "rgba(255,255,255,0.22)",
+                    shadowColor: accent,
+                    shadowOffset: { width: 0, height: 10 },
+                    shadowOpacity: 0.35,
+                    shadowRadius: 16,
+                    elevation: 10,
+                  },
+                  coinStyle,
+                ]}
+              >
+                <RNText
+                  style={{
+                    color: THEME.white,
+                    fontSize: 34,
+                    fontFamily: FONT.bold,
+                    letterSpacing: 2,
+                  }}
+                >
+                  {mark}
+                </RNText>
+              </Animated.View>
+            </View>
+            <Animated.View style={[{ alignItems: "center" }, sealCopyStyle]}>
+              <RNText
+                style={{
+                  color: "rgba(255,255,255,0.7)",
+                  fontSize: 13,
+                  fontFamily: FONT.medium,
+                }}
+              >
+                New seal
+              </RNText>
+              <RNText
+                style={{
+                  color: THEME.white,
+                  fontSize: 26,
+                  fontFamily: FONT.bold,
+                  letterSpacing: -0.5,
+                  marginTop: 6,
+                  textAlign: "center",
+                }}
+              >
+                {current.title}
+              </RNText>
+              <RNText
+                style={{
+                  color: "rgba(255,255,255,0.75)",
+                  fontSize: 14,
+                  fontFamily: FONT.regular,
+                  textAlign: "center",
+                  marginTop: 8,
+                  lineHeight: 20,
+                  maxWidth: 280,
+                }}
+                numberOfLines={2}
+              >
+                {current.detail}
+              </RNText>
+            </Animated.View>
+          </View>
+        ) : (
+          <View
             style={{
-              color: "rgba(255,255,255,0.88)",
-              fontSize: 13,
-              fontWeight: "600",
-              textAlign: "center",
-              marginTop: 8,
-              lineHeight: 18,
+              flex: 1,
+              justifyContent: "flex-start",
+              paddingTop: 64,
+              paddingHorizontal: 16,
             }}
-            numberOfLines={2}
+            pointerEvents="box-none"
           >
-            {current.detail}
-          </RNText>
-        </Animated.View>
+            <Animated.View
+              style={[
+                {
+                  borderRadius: 16,
+                  backgroundColor: THEME.white,
+                  paddingHorizontal: 16,
+                  paddingVertical: 14,
+                  borderWidth: 1,
+                  borderColor: "#e5e5e5",
+                  shadowColor: "#000",
+                  shadowOffset: { width: 0, height: 8 },
+                  shadowOpacity: 0.12,
+                  shadowRadius: 16,
+                  elevation: 6,
+                },
+                toastStyle,
+              ]}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                }}
+              >
+                <Animated.View
+                  style={[
+                    {
+                      width: 40,
+                      height: 40,
+                      borderRadius: 12,
+                      backgroundColor: `${accent}18`,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    },
+                    checkStyle,
+                  ]}
+                >
+                  <Check size={22} color={accent} strokeWidth={3} />
+                </Animated.View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <RNText
+                    style={{
+                      color: THEME.mutedGrey,
+                      fontSize: 12,
+                      fontFamily: FONT.medium,
+                    }}
+                  >
+                    Quest done
+                  </RNText>
+                  <RNText
+                    style={{
+                      color: THEME.darkGrey,
+                      fontSize: 17,
+                      fontFamily: FONT.bold,
+                      marginTop: 2,
+                    }}
+                    numberOfLines={1}
+                  >
+                    {current.title}
+                  </RNText>
+                </View>
+              </View>
+              <View
+                style={{
+                  marginTop: 12,
+                  height: 6,
+                  borderRadius: 3,
+                  backgroundColor: "#ececec",
+                  overflow: "hidden",
+                }}
+              >
+                <Animated.View
+                  style={[
+                    {
+                      height: "100%",
+                      width: "100%",
+                      borderRadius: 3,
+                      backgroundColor: accent,
+                      transformOrigin: "left center",
+                    },
+                    barStyle,
+                  ]}
+                />
+              </View>
+              <RNText
+                style={{
+                  color: "#5c5c62",
+                  fontSize: 13,
+                  fontFamily: FONT.regular,
+                  marginTop: 8,
+                }}
+                numberOfLines={2}
+              >
+                {current.detail}
+              </RNText>
+            </Animated.View>
+          </View>
+        )}
       </View>
     </Modal>
   );

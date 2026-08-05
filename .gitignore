@@ -45,3 +45,7 @@ FoodScan/
 # generated native folders
 /ios
 /android
+
+# Large local benchmark dumps (keep the markdown report)
+scripts/benchmark-output/*.json
+scripts/benchmark-output/*.csv

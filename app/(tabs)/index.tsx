@@ -1,13 +1,13 @@
 import { useFocusEffect } from "@react-navigation/native";
 import { useRouter } from "expo-router";
-import { Crown } from "lucide-react-native";
+import { ChevronRight, Crown, ShoppingBasket } from "lucide-react-native";
 import { useColorScheme as useNativeWindScheme } from "nativewind";
 import * as React from "react";
 import {
   Alert,
   Pressable,
-  ScrollView,
   Text as RNText,
+  ScrollView,
   useColorScheme,
   useWindowDimensions,
   View,
@@ -29,6 +29,7 @@ import { getProductByBarcode } from "@/lib/open-food-facts";
 import { FREE_DAILY_SCANS, useSubscription } from "@/lib/revenuecat";
 import { getScanResultSubtitle, getScanResultTitle } from "@/lib/scan-display";
 import { analyzeProduct } from "@/lib/scoring";
+import { getShoppingList, subscribeToShoppingList } from "@/lib/shopping-list";
 import {
   addToScanHistory,
   getHealthProfile,
@@ -41,7 +42,7 @@ import { FONT } from "@/lib/typography";
 import { useOnboarding } from "@/lib/use-settings";
 import type { ScanResult } from "@/types/food";
 
-const EXAMPLES: Array<{ code: string; label: string }> = [
+const EXAMPLES: { code: string; label: string }[] = [
   { code: "3017620422003", label: "Nutella" },
   { code: "5449000000996", label: "Coca Cola" },
   { code: "7622300336738", label: "Oreo" },
@@ -88,21 +89,30 @@ export default function HomeScreen() {
   const [busy, setBusy] = React.useState(false);
   const [busyLabel, setBusyLabel] = React.useState<string>("Analyzing…");
   const [recentScans, setRecentScans] = React.useState<ScanResult[]>([]);
+  const [shoppingListCount, setShoppingListCount] = React.useState(0);
 
   const load = React.useCallback(async () => {
-    const [h, history] = await Promise.all([
+    const [h, history, shoppingList] = await Promise.all([
       getHealthProfile(),
       getScanHistory(),
+      getShoppingList(),
     ]);
     setProfileExists(!!h);
     setHasScannedBefore(history.length > 0);
     setRecentScans(history.slice(0, 3));
+    setShoppingListCount(shoppingList.filter((item) => !item.completed).length);
   }, []);
 
   React.useEffect(() => {
     load();
   }, [load]);
-
+  React.useEffect(
+    () =>
+      subscribeToShoppingList((items) =>
+        setShoppingListCount(items.filter((item) => !item.completed).length),
+      ),
+    [],
+  );
   useFocusEffect(
     React.useCallback(() => {
       load();
@@ -231,10 +241,7 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
       >
         {!onboardingDone && (
-          <OnboardingChecklist
-            onDismiss={dismissOnboarding}
-            isDark={isDark}
-          />
+          <OnboardingChecklist onDismiss={dismissOnboarding} isDark={isDark} />
         )}
 
         <View>
@@ -258,7 +265,7 @@ export default function HomeScreen() {
               lineHeight: 21,
             }}
           >
-            Scan it to see how healthy it is for you
+            Scan it to see how it compares for your preferences
           </RNText>
         </View>
 
@@ -267,6 +274,97 @@ export default function HomeScreen() {
           isDark={isDark}
           width={contentWidth}
         />
+
+        <Pressable
+          onPress={() => router.push("/shopping-list")}
+          accessibilityRole="button"
+          accessibilityLabel={`Open shopping list. ${shoppingListCount} items remaining`}
+          style={{
+            width: contentWidth,
+            alignSelf: "stretch",
+            minHeight: 74,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 13,
+            borderRadius: 20,
+            borderWidth: isDark ? 1 : 0,
+            borderColor: THEME.borderDark,
+            backgroundColor: isDark ? THEME.darkCard : THEME.white,
+            paddingHorizontal: 14,
+            paddingVertical: 12,
+            ...(isDark ? null : THEME.shadowCard),
+          }}
+        >
+          <View
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 15,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: isDark
+                ? "rgba(34,197,94,0.17)"
+                : THEME.primaryLight,
+            }}
+          >
+            <ShoppingBasket size={21} color={THEME.primaryBright} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <RNText
+              style={{
+                color: textPrimary,
+                fontSize: 15,
+                fontWeight: "800",
+                fontFamily: FONT.bold,
+              }}
+            >
+              Shopping list
+            </RNText>
+            <RNText
+              style={{
+                color: textMuted,
+                fontSize: 12,
+                marginTop: 3,
+              }}
+              numberOfLines={1}
+            >
+              {shoppingListCount > 0
+                ? `${shoppingListCount} item${shoppingListCount === 1 ? "" : "s"} left`
+                : "Save products and recipe ingredients"}
+            </RNText>
+          </View>
+          <View
+            style={{
+              minWidth: 64,
+              height: 34,
+              paddingHorizontal: 10,
+              borderRadius: 12,
+              flexDirection: "row",
+              gap: 3,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: isDark
+                ? "rgba(34,197,94,0.14)"
+                : THEME.primaryLight,
+            }}
+          >
+            <RNText
+              style={{
+                color: THEME.primaryBright,
+                fontSize: 12,
+                fontWeight: "800",
+                fontFamily: FONT.bold,
+              }}
+            >
+              View
+            </RNText>
+            <ChevronRight
+              size={15}
+              color={THEME.primaryBright}
+              strokeWidth={2.5}
+            />
+          </View>
+        </Pressable>
 
         {recentScans.length > 0 ? (
           <View>

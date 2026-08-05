@@ -59,10 +59,17 @@ function compactProduct(product: unknown): string {
   const protein = pick(["proteins_100g", "proteins"]);
   const fat = pick(["fat_100g", "fat"]);
   const fiber = pick(["fiber_100g", "fiber"]);
-  const ingFull = String(p.ingredients_text_en ?? p.ingredients_text ?? "").replace(/\s+/g, " ").trim();
-  const ingExcerpt = ingFull.length > 550 ? `${ingFull.slice(0, 550)}…` : ingFull;
-  const additives = Array.isArray(p.additives_tags) ? (p.additives_tags as string[]).slice(0, 12) : [];
-  const allergens = Array.isArray(p.allergens_tags) ? (p.allergens_tags as string[]).slice(0, 8) : [];
+  const ingFull = String(p.ingredients_text_en ?? p.ingredients_text ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const ingExcerpt =
+    ingFull.length > 550 ? `${ingFull.slice(0, 550)}…` : ingFull;
+  const additives = Array.isArray(p.additives_tags)
+    ? (p.additives_tags as string[]).slice(0, 12)
+    : [];
+  const allergens = Array.isArray(p.allergens_tags)
+    ? (p.allergens_tags as string[]).slice(0, 8)
+    : [];
   const lines = [
     `Name: ${name}${brands ? ` — ${brands}` : ""}`,
     `Per 100g (when available): energy ~${energy ?? "?"} kcal, sugar ~${sugars ?? "?"} g, sodium ~${sodium ?? "?"} mg, protein ~${protein ?? "?"} g, fat ~${fat ?? "?"} g, fiber ~${fiber ?? "?"} g`,
@@ -77,15 +84,18 @@ function compactAnalysis(analysis: unknown): string {
   const a = asRecord(analysis);
   if (!a) return "";
   const score = a.overallScore;
-  const label = a.overallLabel;
-  const drivers = Array.isArray(a.drivers) ? (a.drivers as Record<string, unknown>[]) : [];
+  const drivers = Array.isArray(a.drivers)
+    ? (a.drivers as Record<string, unknown>[])
+    : [];
   const driverLines = drivers.slice(0, 4).map((d) => {
     const l = String(d.label ?? "");
     const det = String(d.detail ?? "").slice(0, 120);
     return l && det ? `${l}: ${det}` : l || det;
   });
   const parts = [
-    typeof score === "number" ? `App score: ${score}/100 (${String(label ?? "")})` : "",
+    typeof score === "number"
+      ? `FoodScan algorithmic comparison score: ${score}/100 (not a clinical grade)`
+      : "",
     ...driverLines,
   ].filter(Boolean);
   return parts.length ? `Analysis summary:\n${parts.join("\n")}` : "";
@@ -94,15 +104,23 @@ function compactAnalysis(analysis: unknown): string {
 function compactProfile(profile: unknown): string {
   const pr = asRecord(profile);
   if (!pr) return "";
-  const prefs = Array.isArray(pr.dietaryPreferences) ? (pr.dietaryPreferences as string[]).join(", ") : "";
-  const allergies = Array.isArray(pr.allergies) ? (pr.allergies as string[]).join(", ") : "";
-  const goals = Array.isArray(pr.goals) ? (pr.goals as string[]).join(", ") : "";
+  const prefs = Array.isArray(pr.dietaryPreferences)
+    ? (pr.dietaryPreferences as string[]).join(", ")
+    : "";
+  const allergies = Array.isArray(pr.allergies)
+    ? (pr.allergies as string[]).join(", ")
+    : "";
+  const goals = Array.isArray(pr.goals)
+    ? (pr.goals as string[]).join(", ")
+    : "";
   const bits = [
     prefs && `Diet: ${prefs}`,
     allergies && `Allergies: ${allergies}`,
     goals && `Goals: ${goals}`,
   ].filter(Boolean);
-  return bits.length ? `User profile (respect when relevant):\n${bits.join("\n")}` : "";
+  return bits.length
+    ? `User profile (respect when relevant):\n${bits.join("\n")}`
+    : "";
 }
 
 function normalizeHistory(raw: unknown): ChatTurn[] {
@@ -113,7 +131,9 @@ function normalizeHistory(raw: unknown): ChatTurn[] {
     if (!o) continue;
     const role = o.role === "user" || o.role === "assistant" ? o.role : null;
     if (!role) continue;
-    const content = String(o.content ?? "").trim().slice(0, MAX_MSG_CHARS);
+    const content = String(o.content ?? "")
+      .trim()
+      .slice(0, MAX_MSG_CHARS);
     if (!content) continue;
     out.push({ role, content });
   }
@@ -157,7 +177,7 @@ Deno.serve(async (req) => {
       "INGREDIENT QUESTIONS: Be specific — what it is, why it’s in this product, sensible health notes, who should be cautious. Use the ingredient excerpt when relevant.",
       "NUTRITION: Give numbers from the summary when available and explain in plain language.",
       "HEALTHIER ALTERNATIVES: Suggest concrete product types or categories; 2–4 ideas unless they ask for more.",
-      "NON-FOOD: If clearly not about food, reply exactly: \"I can only answer questions about food, ingredients, and nutrition.\"",
+      'NON-FOOD: If clearly not about food, reply exactly: "I can only answer questions about food, ingredients, and nutrition."',
       "DISCLAIMER: Do not diagnose or prescribe. If they ask for medical treatment, briefly note this is not medical advice.",
       "Keep answers focused; aim under ~150 words unless they ask for detail.",
       "",
@@ -180,9 +200,10 @@ Deno.serve(async (req) => {
 
     const system = systemParts.join("\n");
 
-    const messages: { role: "system" | "user" | "assistant"; content: string }[] = [
-      { role: "system", content: system },
-    ];
+    const messages: {
+      role: "system" | "user" | "assistant";
+      content: string;
+    }[] = [{ role: "system", content: system }];
     for (const turn of history) {
       messages.push({ role: turn.role, content: turn.content });
     }
@@ -204,7 +225,10 @@ Deno.serve(async (req) => {
 
     if (!resp.ok) {
       const text = await resp.text().catch(() => "");
-      return json({ error: "LLM request failed", details: text }, { status: 502 });
+      return json(
+        { error: "LLM request failed", details: text },
+        { status: 502 },
+      );
     }
 
     const data = await resp.json();
@@ -214,6 +238,9 @@ Deno.serve(async (req) => {
 
     return json({ answer });
   } catch (e) {
-    return json({ error: "Unexpected error", details: String(e) }, { status: 500 });
+    return json(
+      { error: "Unexpected error", details: String(e) },
+      { status: 500 },
+    );
   }
 });

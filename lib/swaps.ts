@@ -1,7 +1,11 @@
 import type { HealthProfile, ProductResult, ScanResult } from "@/types/food";
-import { searchProductsUnified } from "@/lib/search-products-online";
 import { getProductByBarcode, parseQueryForBrand } from "@/lib/open-food-facts";
 import { analyzeProduct } from "@/lib/scoring";
+import { searchProductsUnified } from "@/lib/search-products-online";
+import {
+  storeBiasedSwapQueries,
+  type StoreChain,
+} from "@/lib/store-chains";
 
 export interface SwapRecommendation {
   product: ProductResult;
@@ -807,8 +811,18 @@ export async function fetchCandidatesForSwapTip(
   tip: LocalSwapTip,
   profile: HealthProfile | null,
   pageSize = 56,
+  storeChain?: StoreChain | null,
 ): Promise<ProductResult[]> {
+  const storeQueries = storeChain
+    ? storeBiasedSwapQueries(
+        tip.suggestion,
+        storeChain,
+        tip.searchContext ?? tip.original,
+      )
+    : [];
+
   const queries = dedupeSearchQueries([
+    ...storeQueries,
     buildSwapSearchQuery(tip, sourceProduct),
     cleanSwapSuggestionQuery(tip.suggestion),
     ...swapTipSearchQueryExtras(tip),
@@ -839,8 +853,15 @@ export async function findProductForSwapTip(
   sourceProduct: ProductResult,
   tip: LocalSwapTip,
   profile: HealthProfile | null,
+  storeChain?: StoreChain | null,
 ): Promise<{ product: ProductResult; score: number; label: string } | null> {
-  const merged = await fetchCandidatesForSwapTip(sourceProduct, tip, profile);
+  const merged = await fetchCandidatesForSwapTip(
+    sourceProduct,
+    tip,
+    profile,
+    56,
+    storeChain,
+  );
   if (merged.length === 0) return null;
   return pickSwapProductFromCandidates(sourceProduct, tip, merged, new Set(), profile);
 }

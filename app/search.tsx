@@ -656,7 +656,7 @@ export default function SearchScreen() {
                 lineHeight: 20,
               }}
             >
-              Search by product name or brand for a health score and
+              Search by product name or brand for a comparison score and
               personalized insights.
             </RNText>
           </View>

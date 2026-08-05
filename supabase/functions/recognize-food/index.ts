@@ -6,12 +6,30 @@
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
 };
 
 type Payload = {
   imageBase64?: string;
 };
+
+type CookingMethod =
+  | "raw"
+  | "boiled"
+  | "steamed"
+  | "baked"
+  | "roasted"
+  | "grilled"
+  | "fried"
+  | "sauteed"
+  | "poached"
+  | "braised"
+  | "stewed"
+  | "smoked"
+  | "microwaved"
+  | "slow-cooked"
+  | "pressure-cooked";
 
 export interface RecognizedFood {
   name: string;
@@ -19,6 +37,8 @@ export interface RecognizedFood {
   confidence: number;
   portionRatio: number;
   isBlended: boolean;
+  /** Informational/future-only; never used for scoring. */
+  cookingMethod?: CookingMethod;
 }
 
 const MAX_COMPONENTS = 22;
@@ -39,6 +59,7 @@ items (required): array of 6–18 objects (up to ${MAX_COMPONENTS} if needed). E
 - "confidence": 0–100 — higher when clearly visible; ~45–72 for ingredients inferred only from typical recipes.
 - "portionRatio": 0.0–1.0 — must sum to 1.0 across all items.
 - "isBlended": true only for inseparable blends (smoothie, pureed soup). Pasta + sauce: false per component.
+- "cookingMethod": optional inferred method. Use exactly one of: "raw", "boiled", "steamed", "baked", "roasted", "grilled", "fried", "sauteed", "poached", "braised", "stewed", "smoked", "microwaved", "slow-cooked", "pressure-cooked". Omit when it cannot be inferred safely.
 
 CRITICAL — items from BOTH:
 (1) VISIBLE components in the photo.
@@ -82,29 +103,66 @@ function coerceIsDrink(name: string, modelIsDrink: boolean): boolean {
   return modelIsDrink;
 }
 
+const COOKING_METHODS = new Set<CookingMethod>([
+  "raw",
+  "boiled",
+  "steamed",
+  "baked",
+  "roasted",
+  "grilled",
+  "fried",
+  "sauteed",
+  "poached",
+  "braised",
+  "stewed",
+  "smoked",
+  "microwaved",
+  "slow-cooked",
+  "pressure-cooked",
+]);
+
+function parseCookingMethod(value: unknown): CookingMethod | undefined {
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim().toLocaleLowerCase() as CookingMethod;
+  return COOKING_METHODS.has(normalized) ? normalized : undefined;
+}
+
 function normalizeFoods(raw: unknown[]): RecognizedFood[] {
   const foods = raw
     .filter(
       (f): f is Record<string, unknown> =>
-        f != null && typeof f === "object" && typeof (f as Record<string, unknown>).name === "string",
+        f != null &&
+        typeof f === "object" &&
+        typeof (f as Record<string, unknown>).name === "string",
     )
     .map((f) => {
       const name = String(f.name).trim();
       return {
         name,
         isDrink: coerceIsDrink(name, Boolean(f.isDrink)),
-        confidence: Math.min(100, Math.max(0, Math.round(Number(f.confidence) || 70))),
+        confidence: Math.min(
+          100,
+          Math.max(0, Math.round(Number(f.confidence) || 70)),
+        ),
         portionRatio: Math.min(1, Math.max(0, Number(f.portionRatio) || 1)),
         isBlended: Boolean(f.isBlended),
+        cookingMethod: parseCookingMethod(f.cookingMethod),
       };
     })
     .filter((f) => f.name.length > 0);
 
   const confident = foods.filter((f) => f.confidence >= 40);
   let usable =
-    confident.length > 0 ? confident : foods.slice(0).sort((a, b) => b.confidence - a.confidence).slice(0, 12);
+    confident.length > 0
+      ? confident
+      : foods
+          .slice(0)
+          .sort((a, b) => b.confidence - a.confidence)
+          .slice(0, 12);
 
-  usable = usable.sort((a, b) => b.confidence - a.confidence).slice(0, MAX_COMPONENTS);
+  usable = usable
+    .sort((a, b) => b.confidence - a.confidence)
+    .slice(0, MAX_COMPONENTS);
 
   const total = usable.reduce((s, f) => s + f.portionRatio, 0);
   if (total > 0) {
@@ -116,7 +174,10 @@ function normalizeFoods(raw: unknown[]): RecognizedFood[] {
   return usable.sort((a, b) => b.confidence - a.confidence);
 }
 
-function parseModelJson(content: string): { dishSummary: string | null; foods: RecognizedFood[] } {
+function parseModelJson(content: string): {
+  dishSummary: string | null;
+  foods: RecognizedFood[];
+} {
   let s = content.trim();
   if (s.startsWith("```")) {
     s = s.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "");
@@ -129,7 +190,13 @@ function parseModelJson(content: string): { dishSummary: string | null; foods: R
     if (parsed && typeof parsed === "object") {
       const o = parsed as Record<string, unknown>;
       let dishSummary: string | null = null;
-      for (const k of ["dishSummary", "dish_title", "mealName", "meal", "title"] as const) {
+      for (const k of [
+        "dishSummary",
+        "dish_title",
+        "mealName",
+        "meal",
+        "title",
+      ] as const) {
         const v = o[k];
         if (typeof v === "string" && v.trim()) {
           dishSummary = v.trim();
@@ -171,7 +238,9 @@ async function postSelfHosted(
   url: string,
   token: string | undefined,
 ): Promise<{ ok: true; contentJson: string } | { ok: false; message: string }> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   let resp: Response;
@@ -182,12 +251,18 @@ async function postSelfHosted(
       body: JSON.stringify({ imageBase64 }),
     });
   } catch (e) {
-    return { ok: false, message: `Self-hosted fetch failed: ${e instanceof Error ? e.message : String(e)}` };
+    return {
+      ok: false,
+      message: `Self-hosted fetch failed: ${e instanceof Error ? e.message : String(e)}`,
+    };
   }
 
   const text = await resp.text();
   if (!resp.ok) {
-    return { ok: false, message: `Self-hosted HTTP ${resp.status}: ${text.slice(0, 400)}` };
+    return {
+      ok: false,
+      message: `Self-hosted HTTP ${resp.status}: ${text.slice(0, 400)}`,
+    };
   }
 
   try {
@@ -229,7 +304,9 @@ function textFromGeminiResponse(data: unknown): string | null {
   if (d.promptFeedback?.blockReason) return null;
   const parts = d.candidates?.[0]?.content?.parts;
   if (!parts?.length) return null;
-  const texts = parts.map((p) => (typeof p.text === "string" ? p.text : "")).filter(Boolean);
+  const texts = parts
+    .map((p) => (typeof p.text === "string" ? p.text : ""))
+    .filter(Boolean);
   return texts.join("") || null;
 }
 
@@ -243,8 +320,7 @@ async function runGemini(
 ): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
   const model = Deno.env.get("GEMINI_MODEL")?.trim() || "gemini-1.5-flash";
   const mime = mimeFromBase64(imageBase64);
-  const url =
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   let resp: Response;
   try {
@@ -253,31 +329,43 @@ async function runGemini(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         systemInstruction: {
-          parts: [{ text: `${SYSTEM_PROMPT}\n\nRespond with only valid JSON (one object). No markdown.` }],
+          parts: [
+            {
+              text: `${SYSTEM_PROMPT}\n\nRespond with only valid JSON (one object). No markdown.`,
+            },
+          ],
         },
         contents: [
           {
             role: "user",
             parts: [
-              { text: "Analyze this meal photo. Return JSON with dishSummary and items only." },
+              {
+                text: "Analyze this meal photo. Return JSON with dishSummary and items only.",
+              },
               { inlineData: { mimeType: mime, data: imageBase64 } },
             ],
           },
         ],
         generationConfig: {
-          temperature: 0.2,
+          temperature: 0,
           maxOutputTokens: 2000,
           responseMimeType: "application/json",
         },
       }),
     });
   } catch (e) {
-    return { ok: false, message: `Gemini fetch failed: ${e instanceof Error ? e.message : String(e)}` };
+    return {
+      ok: false,
+      message: `Gemini fetch failed: ${e instanceof Error ? e.message : String(e)}`,
+    };
   }
 
   const raw = await resp.text();
   if (!resp.ok) {
-    return { ok: false, message: `Gemini HTTP ${resp.status}: ${raw.slice(0, 400)}` };
+    return {
+      ok: false,
+      message: `Gemini HTTP ${resp.status}: ${raw.slice(0, 400)}`,
+    };
   }
 
   let data: unknown;
@@ -294,7 +382,10 @@ async function runGemini(
 
   const text = textFromGeminiResponse(data);
   if (!text) {
-    return { ok: false, message: "Gemini returned no text (check model id and image size)." };
+    return {
+      ok: false,
+      message: "Gemini returned no text (check model id and image size).",
+    };
   }
   return { ok: true, text };
 }
@@ -316,11 +407,14 @@ async function postOpenAIStyleVision(
     },
     body: JSON.stringify({
       model,
-      temperature: 0.2,
+      temperature: 0,
       max_tokens: 2000,
       response_format: { type: "json_object" },
       messages: [
-        { role: "system", content: `${SYSTEM_PROMPT}\n\nRespond with a single JSON object only.` },
+        {
+          role: "system",
+          content: `${SYSTEM_PROMPT}\n\nRespond with a single JSON object only.`,
+        },
         {
           role: "user",
           content: [
@@ -339,7 +433,10 @@ async function postOpenAIStyleVision(
   });
 }
 
-async function runOpenAI(imageBase64: string, apiKey: string): Promise<Response> {
+async function runOpenAI(
+  imageBase64: string,
+  apiKey: string,
+): Promise<Response> {
   const model = Deno.env.get("OPENAI_MODEL") ?? "gpt-4o-mini";
   return await postOpenAIStyleVision(
     "https://api.openai.com/v1/chat/completions",
@@ -353,9 +450,15 @@ async function runOpenAI(imageBase64: string, apiKey: string): Promise<Response>
  * OpenRouter: one API key, pick any vision model (e.g. openai/gpt-4o-mini).
  * https://openrouter.ai/keys — avoids Google AI Studio when Gemini API is unavailable in your region.
  */
-async function runOpenRouter(imageBase64: string, apiKey: string): Promise<Response> {
-  const model = Deno.env.get("OPENROUTER_MEAL_VISION_MODEL")?.trim() || "openai/gpt-4o-mini";
-  const referer = Deno.env.get("OPENROUTER_HTTP_REFERER")?.trim() || "https://localhost/";
+async function runOpenRouter(
+  imageBase64: string,
+  apiKey: string,
+): Promise<Response> {
+  const model =
+    Deno.env.get("OPENROUTER_MEAL_VISION_MODEL")?.trim() ||
+    "openai/gpt-4o-mini";
+  const referer =
+    Deno.env.get("OPENROUTER_HTTP_REFERER")?.trim() || "https://localhost/";
   const title = Deno.env.get("OPENROUTER_APP_TITLE")?.trim() || "MealVision";
   return await postOpenAIStyleVision(
     "https://openrouter.ai/api/v1/chat/completions",
@@ -370,7 +473,9 @@ async function runOpenRouter(imageBase64: string, apiKey: string): Promise<Respo
 }
 
 async function contentJsonFromChatResponse(resp: Response): Promise<string> {
-  const data = (await resp.json()) as { choices?: { message?: { content?: string } }[] };
+  const data = (await resp.json()) as {
+    choices?: { message?: { content?: string } }[];
+  };
   return data?.choices?.[0]?.message?.content ?? "{}";
 }
 
@@ -397,7 +502,8 @@ Deno.serve(async (req) => {
     const openaiKey = Deno.env.get("OPENAI_API_KEY");
     const fallbackOpenAi = Deno.env.get("SELF_HOSTED_FALLBACK_OPENAI") === "1";
     const fallbackGemini = Deno.env.get("SELF_HOSTED_FALLBACK_GEMINI") === "1";
-    const fallbackOpenRouter = Deno.env.get("SELF_HOSTED_FALLBACK_OPENROUTER") === "1";
+    const fallbackOpenRouter =
+      Deno.env.get("SELF_HOSTED_FALLBACK_OPENROUTER") === "1";
 
     if (!selfUrl && !openrouterKey && !geminiKey && !openaiKey) {
       return json(
@@ -424,7 +530,9 @@ Deno.serve(async (req) => {
             contentJson = await contentJsonFromChatResponse(resp);
             recovered = true;
           } else {
-            hints.push(`OpenRouter: ${(await resp.text().catch(() => "")).slice(0, 200)}`);
+            hints.push(
+              `OpenRouter: ${(await resp.text().catch(() => "")).slice(0, 200)}`,
+            );
           }
         }
         if (!recovered && fallbackGemini && geminiKey) {
@@ -440,12 +548,18 @@ Deno.serve(async (req) => {
             contentJson = await contentJsonFromChatResponse(resp);
             recovered = true;
           } else {
-            hints.push(`OpenAI: ${(await resp.text().catch(() => "")).slice(0, 200)}`);
+            hints.push(
+              `OpenAI: ${(await resp.text().catch(() => "")).slice(0, 200)}`,
+            );
           }
         }
         if (!recovered) {
           return json(
-            { error: "Self-hosted vision failed; enable a fallback secret (see README).", hint: hints.join(" | ") },
+            {
+              error:
+                "Self-hosted vision failed; enable a fallback secret (see README).",
+              hint: hints.join(" | "),
+            },
             { status: 502 },
           );
         }
@@ -500,7 +614,10 @@ Deno.serve(async (req) => {
           contentJson = await contentJsonFromChatResponse(resp);
         } else {
           return json(
-            { error: "OpenRouter vision request failed", details: openrouterErr.slice(0, 500) },
+            {
+              error: "OpenRouter vision request failed",
+              details: openrouterErr.slice(0, 500),
+            },
             { status: 502 },
           );
         }
@@ -514,7 +631,11 @@ Deno.serve(async (req) => {
         if (!resp.ok) {
           const t = await resp.text().catch(() => "");
           return json(
-            { error: "Gemini failed; OpenAI fallback failed", details: t.slice(0, 400), hint: g.message },
+            {
+              error: "Gemini failed; OpenAI fallback failed",
+              details: t.slice(0, 400),
+              hint: g.message,
+            },
             { status: 502 },
           );
         }
@@ -526,7 +647,13 @@ Deno.serve(async (req) => {
       const resp = await runOpenAI(imageBase64, openaiKey);
       if (!resp.ok) {
         const text = await resp.text().catch(() => "");
-        return json({ error: "OpenAI vision request failed", details: text.slice(0, 500) }, { status: 502 });
+        return json(
+          {
+            error: "OpenAI vision request failed",
+            details: text.slice(0, 500),
+          },
+          { status: 502 },
+        );
       }
       contentJson = await contentJsonFromChatResponse(resp);
     }
@@ -534,6 +661,9 @@ Deno.serve(async (req) => {
     const { dishSummary, foods } = parseModelJson(contentJson);
     return json({ dishSummary, foods });
   } catch (e) {
-    return json({ error: "Unexpected error", details: String(e) }, { status: 500 });
+    return json(
+      { error: "Unexpected error", details: String(e) },
+      { status: 500 },
+    );
   }
 });

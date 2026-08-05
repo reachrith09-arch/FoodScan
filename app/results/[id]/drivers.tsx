@@ -46,7 +46,7 @@ export default function DriversScreen() {
       >
         <ResultIntro
           title="Top drivers"
-          subtitle="Factors that most influence this product’s health score."
+          subtitle="Factors that most influence this FoodScan comparison score."
         />
 
         {drivers.length > 0 ? (

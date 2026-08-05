@@ -6,11 +6,11 @@ import {
   ArrowLeft,
   BarChart3,
   CheckCircle2,
+  ChefHat,
   ChevronRight,
   Crown,
   Flame,
   HeartPulse,
-  Info,
   List,
   MessageCircle,
   RefreshCw,
@@ -36,12 +36,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FoodAssistantChat } from "@/components/food-assistant-chat";
 import { ScoreGauge } from "@/components/graphics/score-gauge";
 import { SubscoreBars } from "@/components/graphics/subscore-bars";
+import { ShoppingListButton } from "@/components/shopping-list-button";
 import { Button } from "@/components/ui/button.native";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
+import { confidenceLabel } from "@/lib/confidence-label";
 import { getContextNote, getScanContext } from "@/lib/context-aware";
-import { getPersonalizedVerdict } from "@/lib/personalized-verdict";
+import { getPreferredStoreChain } from "@/lib/preferred-store";
 import { getDisplayProductName } from "@/lib/product-display";
+import { getProfileExplainedScore } from "@/lib/profile-explained-score";
+import { getResultAction } from "@/lib/result-action";
 import { useSubscription } from "@/lib/revenuecat";
 import {
   getScanResultSubtitle,
@@ -60,11 +64,12 @@ import {
   setFavoriteNote,
   updateScanResult,
 } from "@/lib/storage";
+import type { StoreChain } from "@/lib/store-chains";
 import { THEME } from "@/lib/theme";
 import { useScanResult } from "@/lib/use-scan-result";
 import type { HealthProfile, MealType, ScanResult } from "@/types/food";
 
-const PRO_SECTIONS = new Set(["swaps", "health"]);
+const PRO_SECTIONS = new Set(["health", "swaps"]);
 
 type SectionItem = {
   key: string;
@@ -84,8 +89,8 @@ const SECTION_ITEMS: SectionItem[] = [
   },
   {
     key: "health",
-    label: "Health notes",
-    description: "Risks tied to your profile",
+    label: "Profile notes",
+    description: "Educational relevance for your profile",
     route: "health",
     Icon: HeartPulse,
   },
@@ -119,8 +124,8 @@ const SECTION_ITEMS: SectionItem[] = [
   },
   {
     key: "swaps",
-    label: "Healthier swaps",
-    description: "Similar options with better scores",
+    label: "Better matches",
+    description: "Closer comparison options — store brands when known",
     route: "swaps",
     Icon: RefreshCw,
   },
@@ -135,7 +140,7 @@ function MacroStrip({
   isDark: boolean;
 }) {
   const kcal = nutriments["energy-kcal_100g"] ?? nutriments.energy;
-  const items: Array<{ label: string; value: string }> = [];
+  const items: { label: string; value: string }[] = [];
   if (kcal != null) items.push({ label: "kcal", value: `${Math.round(kcal)}` });
   const protein = nutriments.proteins_100g ?? nutriments.proteins;
   if (protein != null)
@@ -202,7 +207,12 @@ export default function ResultIndexScreen() {
   const headerHeight = headerRowHeight;
 
   const { result, loading } = useScanResult(id);
-  const { isPro, refresh: refreshSubscription } = useSubscription();
+  const {
+    isPro,
+    showPaywall,
+    refresh: refreshSubscription,
+  } = useSubscription();
+  const [storeChain, setStoreChain] = React.useState<StoreChain | null>(null);
 
   useFocusEffect(
     React.useCallback(() => {
@@ -260,6 +270,10 @@ export default function ResultIndexScreen() {
     if (!id) return;
     isFavorite(id).then(setFav);
   }, [id]);
+
+  React.useEffect(() => {
+    getPreferredStoreChain().then(setStoreChain);
+  }, []);
 
   React.useEffect(() => {
     if (!display?.id || !fav) {
@@ -336,6 +350,16 @@ export default function ResultIndexScreen() {
   const { product } = display;
   const analysis = display.analysis;
   const scannedMeal = isScannedMeal(display);
+  const mealConfidenceValues = (display.mealIngredients ?? [])
+    .map((ingredient) => ingredient.confidence)
+    .filter((confidence): confidence is number => confidence != null);
+  const mealConfidence =
+    mealConfidenceValues.length > 0
+      ? Math.round(
+          mealConfidenceValues.reduce((sum, value) => sum + value, 0) /
+            mealConfidenceValues.length,
+        )
+      : null;
   const heroTitle = getScanResultTitle(display);
   const heroSubtitle = getScanResultSubtitle(display);
   const expandImageUri = scannedMeal
@@ -351,9 +375,9 @@ export default function ResultIndexScreen() {
       const lines = display.mealIngredients
         .map((i) => `• ${i.name}${i.portion ? ` (${i.portion})` : ""}`)
         .join("\n");
-      return `${heroTitle}\nHealth score: ${score}/100\n\n${lines}\n\nAnalyzed with FoodScan.`;
+      return `${heroTitle}\nFoodScan comparison score: ${score}/100\n\n${lines}\n\nAlgorithmic estimate—not a clinical health grade.`;
     }
-    return `${getDisplayProductName(product)} — Health score: ${score}/100. Analyzed with FoodScan.`;
+    return `${getDisplayProductName(product)} — FoodScan comparison score: ${score}/100. Algorithmic comparison—not a clinical health grade.`;
   };
 
   return (
@@ -600,6 +624,77 @@ export default function ResultIndexScreen() {
           ))}
         </ScrollView>
 
+        {!scannedMeal ? (
+          <ShoppingListButton
+            itemName={getDisplayProductName(product)}
+            style={{ marginTop: 12, alignSelf: "flex-start" }}
+          />
+        ) : null}
+
+        {scannedMeal ? (
+          <Pressable
+            onPress={() =>
+              router.push({
+                pathname: "/recipes",
+                params: { scanId: display.id },
+              })
+            }
+            accessibilityRole="button"
+            accessibilityLabel={`Create a recipe from ${heroTitle}${isPro ? "" : ". Pro feature"}`}
+            style={{
+              marginTop: 12,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              borderRadius: 20,
+              borderWidth: 1,
+              borderColor: isDark ? "#243328" : THEME.borderLight,
+              backgroundColor: isDark ? "#121a14" : THEME.white,
+              padding: 14,
+            }}
+          >
+            <View
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: 14,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: isDark
+                  ? "rgba(34,197,94,0.16)"
+                  : "rgba(21,128,61,0.1)",
+              }}
+            >
+              {isPro ? (
+                <ChefHat size={21} color={THEME.primaryBright} />
+              ) : (
+                <Crown size={18} color={THEME.primaryBright} />
+              )}
+            </View>
+            <View style={{ flex: 1 }}>
+              <RNText
+                style={{
+                  color: isDark ? "#f4f4f5" : THEME.darkGrey,
+                  fontSize: 15,
+                  fontWeight: "700",
+                }}
+              >
+                Make a recipe from this meal{isPro ? "" : " · Pro"}
+              </RNText>
+              <RNText
+                style={{
+                  color: isDark ? "#a1a1aa" : THEME.mutedGrey,
+                  fontSize: 12.5,
+                  marginTop: 2,
+                }}
+              >
+                Ingredients, substitutions, steps, and shopping list
+              </RNText>
+            </View>
+            <ChevronRight size={18} color={THEME.primaryBright} />
+          </Pressable>
+        ) : null}
+
         {fav && display && (
           <View className="mt-3">
             <Text
@@ -743,7 +838,7 @@ export default function ResultIndexScreen() {
                           fontWeight: "600",
                         }}
                       >
-                        Health score
+                        FoodScan comparison score
                       </RNText>
                       <View
                         style={{
@@ -796,6 +891,34 @@ export default function ResultIndexScreen() {
               );
             })()}
 
+            <RNText
+              style={{
+                color: isDark ? "#a1a1aa" : THEME.mutedGrey,
+                fontSize: 12,
+                lineHeight: 17,
+              }}
+            >
+              Algorithm-based comparison within FoodScan—not an absolute health
+              measure, clinical grade, or medical advice.
+            </RNText>
+
+            {scannedMeal ? (
+              <RNText
+                style={{
+                  color: isDark ? "#a1a1aa" : THEME.mutedGrey,
+                  fontSize: 12,
+                  lineHeight: 17,
+                }}
+              >
+                {mealConfidence != null
+                  ? `Photo estimate confidence: ${confidenceLabel(mealConfidence)} (${mealConfidence}%). `
+                  : "Photo estimate confidence: not reported. "}
+                Portions, cooking oils, preparation methods, and hidden
+                ingredients can change this comparison—treat photo meals as
+                uncertain estimates, not exact nutrition.
+              </RNText>
+            ) : null}
+
             {analysis.dataConfidence &&
             analysis.dataConfidence.level !== "high" ? (
               <RNText
@@ -812,51 +935,97 @@ export default function ResultIndexScreen() {
             ) : null}
 
             {(() => {
-              const verdict = getPersonalizedVerdict(profile, analysis);
-              if (!verdict) return null;
-              const tone =
-                verdict.severity === "critical"
-                  ? {
-                      border: "#fecaca",
-                      bg: isDark ? "#2a1212" : "#fef2f2",
-                      icon: "#ef4444",
-                      Icon: AlertTriangle,
-                    }
-                  : verdict.severity === "warning"
-                    ? {
-                        border: "#fde68a",
-                        bg: isDark ? "#2a2412" : "#fffbeb",
-                        icon: "#d97706",
-                        Icon: AlertTriangle,
-                      }
-                    : verdict.severity === "good"
-                      ? {
-                          border: isDark ? "#243328" : THEME.borderLight,
-                          bg: isDark ? "#121a14" : "#f0fdf4",
-                          icon: THEME.primaryBright,
-                          Icon: CheckCircle2,
-                        }
-                      : {
-                          border: isDark ? "#243328" : THEME.borderLight,
-                          bg: isDark ? "#121a14" : THEME.white,
-                          icon: THEME.primaryBright,
-                          Icon: Info,
-                        };
-              const ToneIcon = tone.Icon;
+              const explained = getProfileExplainedScore(
+                profile,
+                product,
+                analysis,
+              );
+              if (!explained && !profileExists) return null;
+
+              if (!isPro) {
+                return (
+                  <Pressable
+                    onPress={() => void showPaywall()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Unlock profile-explained scoring with FoodScan Pro"
+                    style={{
+                      borderRadius: 20,
+                      borderWidth: 1,
+                      borderColor: isDark ? "#243328" : THEME.borderLight,
+                      backgroundColor: isDark ? "#121a14" : THEME.white,
+                      padding: 14,
+                      gap: 8,
+                    }}
+                  >
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 10,
+                      }}
+                    >
+                      <Crown size={18} color={THEME.primaryBright} />
+                      <RNText
+                        style={{
+                          flex: 1,
+                          color: isDark ? "#f4f4f5" : THEME.darkGrey,
+                          fontSize: 15,
+                          fontWeight: "700",
+                        }}
+                      >
+                        Why this score for you
+                      </RNText>
+                      <RNText
+                        style={{
+                          color: THEME.primaryBright,
+                          fontSize: 12,
+                          fontWeight: "700",
+                        }}
+                      >
+                        Pro
+                      </RNText>
+                    </View>
+                    <RNText
+                      style={{
+                        color: isDark ? "#a1a1aa" : THEME.mutedGrey,
+                        fontSize: 13,
+                        lineHeight: 18,
+                      }}
+                    >
+                      See “because of your allergies, conditions, and goals…”
+                      explanations for this product.
+                    </RNText>
+                  </Pressable>
+                );
+              }
+
+              if (!explained) return null;
+              const toneIcon = explained.lines.some(
+                (l) => l.severity === "critical",
+              )
+                ? AlertTriangle
+                : explained.lines.some((l) => l.severity === "warning")
+                  ? AlertTriangle
+                  : CheckCircle2;
+              const ToneIcon = toneIcon;
+              const iconColor = explained.lines.some(
+                (l) => l.severity === "critical",
+              )
+                ? "#ef4444"
+                : explained.lines.some((l) => l.severity === "warning")
+                  ? "#d97706"
+                  : THEME.primaryBright;
+
               return (
                 <Pressable
-                  onPress={() =>
-                    router.push(
-                      isPro ? `/results/${id}/health` : "/(tabs)/profile",
-                    )
-                  }
+                  onPress={() => router.push(`/results/${id}/health`)}
                   accessibilityRole="button"
-                  accessibilityLabel={`${verdict.title}. ${verdict.detail}`}
+                  accessibilityLabel={`${explained.headline}. ${explained.summary}`}
                   style={{
                     borderRadius: 20,
                     borderWidth: 1,
-                    borderColor: tone.border,
-                    backgroundColor: tone.bg,
+                    borderColor: isDark ? "#243328" : THEME.borderLight,
+                    backgroundColor: isDark ? "#121a14" : THEME.white,
                     padding: 14,
                     gap: 10,
                   }}
@@ -868,31 +1037,16 @@ export default function ResultIndexScreen() {
                       gap: 10,
                     }}
                   >
-                    <View
-                      style={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: 12,
-                        alignItems: "center",
-                        justifyContent: "center",
-                        backgroundColor: isDark
-                          ? "rgba(255,255,255,0.06)"
-                          : "rgba(0,0,0,0.04)",
-                      }}
-                    >
-                      <ToneIcon size={18} color={tone.icon} strokeWidth={2.2} />
-                    </View>
+                    <ToneIcon size={18} color={iconColor} strokeWidth={2.2} />
                     <View style={{ flex: 1 }}>
                       <RNText
                         style={{
-                          color: isDark ? "#f4f4f5" : THEME.darkGrey,
+                          color: isDark ? "#a1a1aa" : THEME.mutedGrey,
                           fontSize: 12,
                           fontWeight: "700",
-                          textTransform: "uppercase",
-                          letterSpacing: 0.5,
                         }}
                       >
-                        For you
+                        Because of your profile
                       </RNText>
                       <RNText
                         style={{
@@ -902,10 +1056,10 @@ export default function ResultIndexScreen() {
                           marginTop: 2,
                         }}
                       >
-                        {verdict.title}
+                        {explained.headline}
                       </RNText>
                     </View>
-                    <ChevronRight size={18} color={tone.icon} />
+                    <ChevronRight size={18} color={iconColor} />
                   </View>
                   <RNText
                     style={{
@@ -914,19 +1068,20 @@ export default function ResultIndexScreen() {
                       lineHeight: 18,
                     }}
                   >
-                    {verdict.detail}
+                    {explained.summary}
                   </RNText>
-                  {verdict.topRisks.length > 1 ? (
+                  {explained.lines.slice(0, 3).map((line, i) => (
                     <RNText
+                      key={`${line.becauseOf}-${i}`}
                       style={{
-                        color: isDark ? "#a1a1aa" : THEME.mutedGrey,
-                        fontSize: 12,
-                        lineHeight: 16,
+                        color: isDark ? "#d4d4d8" : "#3f3f46",
+                        fontSize: 12.5,
+                        lineHeight: 17,
                       }}
                     >
-                      Also: {verdict.topRisks[1].message}
+                      Because of your {line.becauseOf}: {line.effect}
                     </RNText>
-                  ) : null}
+                  ))}
                   <RNText
                     style={{
                       color: THEME.primaryBright,
@@ -934,13 +1089,112 @@ export default function ResultIndexScreen() {
                       fontWeight: "700",
                     }}
                   >
-                    {isPro
-                      ? "See all health notes →"
-                      : "Edit profile · unlock notes →"}
+                    See all health notes →
                   </RNText>
                 </Pressable>
               );
             })()}
+
+            {isPro
+              ? (() => {
+                  const action = getResultAction(
+                    product,
+                    analysis,
+                    profile,
+                    storeChain?.displayName,
+                  );
+                  const goSwaps = () => router.push(`/results/${id}/swaps`);
+                  const onPrimary = () => {
+                    if (action.kind === "ok" && !action.tip) return;
+                    if (action.kind === "skip" && !action.tip) {
+                      router.push(
+                        isPro ? `/results/${id}/health` : "/(tabs)/profile",
+                      );
+                      return;
+                    }
+                    goSwaps();
+                  };
+                  return (
+                    <View
+                      style={{
+                        borderRadius: 20,
+                        backgroundColor: THEME.primary,
+                        padding: 16,
+                        gap: 10,
+                        shadowColor: THEME.primary,
+                        shadowOffset: { width: 0, height: 6 },
+                        shadowOpacity: 0.24,
+                        shadowRadius: 12,
+                        elevation: 5,
+                      }}
+                    >
+                      <RNText
+                        style={{
+                          color: "rgba(255,255,255,0.8)",
+                          fontSize: 12,
+                          fontWeight: "700",
+                          letterSpacing: 0.3,
+                        }}
+                      >
+                        Next step
+                      </RNText>
+                      <RNText
+                        style={{
+                          color: THEME.white,
+                          fontSize: 18,
+                          fontWeight: "800",
+                          letterSpacing: -0.3,
+                        }}
+                      >
+                        {action.title}
+                      </RNText>
+                      <RNText
+                        style={{
+                          color: "rgba(255,255,255,0.88)",
+                          fontSize: 13,
+                          lineHeight: 18,
+                        }}
+                      >
+                        {action.detail}
+                      </RNText>
+                      {action.storeHint ? (
+                        <RNText
+                          style={{
+                            color: "rgba(255,255,255,0.75)",
+                            fontSize: 12,
+                            fontWeight: "600",
+                          }}
+                        >
+                          {action.storeHint}
+                        </RNText>
+                      ) : null}
+                      <Pressable
+                        onPress={onPrimary}
+                        accessibilityRole="button"
+                        accessibilityLabel={action.ctaLabel}
+                        style={{
+                          marginTop: 4,
+                          alignSelf: "flex-start",
+                          backgroundColor: THEME.white,
+                          borderRadius: 12,
+                          paddingHorizontal: 14,
+                          paddingVertical: 10,
+                        }}
+                      >
+                        <RNText
+                          style={{
+                            color: THEME.primary,
+                            fontSize: 14,
+                            fontWeight: "800",
+                          }}
+                        >
+                          {action.ctaLabel}
+                        </RNText>
+                      </Pressable>
+                    </View>
+                  );
+                })()
+              : null}
 
             {display.product.nutriments ? (
               <MacroStrip
@@ -1073,51 +1327,62 @@ export default function ResultIndexScreen() {
             {(() => {
               const swaps = SECTION_ITEMS.find((s) => s.route === "swaps");
               if (!swaps) return null;
-              const isLocked = PRO_SECTIONS.has("swaps") && !isPro;
               const Icon = swaps.Icon;
+              const isLocked = !isPro;
               return (
                 <Pressable
-                  onPress={() => router.push(`/results/${id}/swaps`)}
+                  onPress={() =>
+                    isLocked
+                      ? void showPaywall()
+                      : router.push(`/results/${id}/swaps`)
+                  }
                   accessibilityRole="button"
-                  accessibilityLabel={`${swaps.label}. ${swaps.description}`}
+                  accessibilityLabel={`${swaps.label}${isLocked ? ". Pro feature" : ""}. ${swaps.description}`}
                   style={{
                     marginTop: 2,
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 12,
                     borderRadius: 20,
-                    backgroundColor: THEME.primary,
-                    paddingVertical: 16,
+                    borderWidth: 1,
+                    borderColor: isDark ? "#243328" : THEME.borderLight,
+                    backgroundColor: isDark ? "#121a14" : THEME.white,
+                    paddingVertical: 14,
                     paddingHorizontal: 16,
-                    shadowColor: THEME.primary,
-                    shadowOffset: { width: 0, height: 6 },
-                    shadowOpacity: 0.28,
-                    shadowRadius: 12,
-                    elevation: 5,
                   }}
                 >
                   <View
                     style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: 14,
+                      width: 40,
+                      height: 40,
+                      borderRadius: 13,
                       alignItems: "center",
                       justifyContent: "center",
-                      backgroundColor: "rgba(255,255,255,0.18)",
+                      backgroundColor: isDark
+                        ? "rgba(34,197,94,0.16)"
+                        : "rgba(21,128,61,0.1)",
                     }}
                   >
                     {isLocked ? (
-                      <Crown size={20} color={THEME.white} strokeWidth={2.2} />
+                      <Crown
+                        size={18}
+                        color={THEME.primaryBright}
+                        strokeWidth={2.2}
+                      />
                     ) : (
-                      <Icon size={20} color={THEME.white} strokeWidth={2.2} />
+                      <Icon
+                        size={20}
+                        color={THEME.primaryBright}
+                        strokeWidth={2.2}
+                      />
                     )}
                   </View>
                   <View style={{ flex: 1 }}>
                     <RNText
                       style={{
-                        color: THEME.white,
-                        fontSize: 16,
-                        fontWeight: "800",
+                        color: isDark ? "#f4f4f5" : THEME.darkGrey,
+                        fontSize: 15,
+                        fontWeight: "700",
                       }}
                     >
                       {swaps.label}
@@ -1125,16 +1390,18 @@ export default function ResultIndexScreen() {
                     </RNText>
                     <RNText
                       style={{
-                        color: "rgba(255,255,255,0.85)",
-                        fontSize: 12.5,
+                        color: isDark ? "#8e939b" : THEME.mutedGrey,
+                        fontSize: 12,
                         marginTop: 2,
                       }}
                       numberOfLines={1}
                     >
-                      {swaps.description}
+                      {storeChain
+                        ? `Biased to ${storeChain.displayName} brands`
+                        : swaps.description}
                     </RNText>
                   </View>
-                  <ChevronRight size={18} color="rgba(255,255,255,0.85)" />
+                  <ChevronRight size={18} color={THEME.primaryBright} />
                 </Pressable>
               );
             })()}
