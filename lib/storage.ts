@@ -52,7 +52,7 @@ export interface AppSettings {
   colorScheme: "light" | "dark" | "system";
   /** "small" | "medium" | "large" for accessibility */
   fontSize?: "small" | "medium" | "large";
-  /** True after user dismisses onboarding checklist */
+  /** True after user finishes or skips the first-run feature tour */
   onboardingDone?: boolean;
 }
 

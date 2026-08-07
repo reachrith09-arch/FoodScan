@@ -108,7 +108,7 @@ export default function RecipesScreen() {
     return (
       <ProFeaturePaywall
         title="Recipes from your meals"
-        subtitle="Turn a previous photo meal into a practical recipe and keep it available offline."
+        subtitle="Turn a previous photo meal into a healthier, easy home-cook alternative and keep it offline."
         icon={ChefHat}
         benefits={[
           "Recipe ideas connected to your meal history",

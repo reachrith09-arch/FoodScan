@@ -19,7 +19,6 @@ import {
 } from "@/components/add-food-actions";
 import { AppHeader } from "@/components/app-header";
 import { ScoreBadge } from "@/components/graphics/score-badge";
-import { OnboardingChecklist } from "@/components/onboarding-checklist";
 import { SproutHeroLoader } from "@/components/sprout-hero-loader";
 import { Button } from "@/components/ui/button.native";
 import { Text } from "@/components/ui/text";
@@ -39,7 +38,6 @@ import {
 import { THEME } from "@/lib/theme";
 import { applyColorSchemePreference } from "@/lib/theme-preference";
 import { FONT } from "@/lib/typography";
-import { useOnboarding } from "@/lib/use-settings";
 import type { ScanResult } from "@/types/food";
 
 const EXAMPLES: { code: string; label: string }[] = [
@@ -75,11 +73,6 @@ export default function HomeScreen() {
     });
   }, [setNativeWindScheme]);
 
-  const {
-    onboardingDone,
-    dismissOnboarding,
-    refresh: refreshOnboarding,
-  } = useOnboarding();
   const [profileExists, setProfileExists] = React.useState<boolean | null>(
     null,
   );
@@ -116,9 +109,8 @@ export default function HomeScreen() {
   useFocusEffect(
     React.useCallback(() => {
       load();
-      refreshOnboarding();
       refreshSub();
-    }, [load, refreshOnboarding, refreshSub]),
+    }, [load, refreshSub]),
   );
 
   const onSearchOption = async (href: AddFoodHref) => {
@@ -240,10 +232,6 @@ export default function HomeScreen() {
         }}
         showsVerticalScrollIndicator={false}
       >
-        {!onboardingDone && (
-          <OnboardingChecklist onDismiss={dismissOnboarding} isDark={isDark} />
-        )}
-
         <View>
           <RNText
             style={{

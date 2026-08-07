@@ -5,6 +5,12 @@ import {
   getRecipeProfileConflicts,
   isRecipeCompatibleWithProfile,
 } from "@/lib/recipe-compatibility";
+import {
+  filterIngredientsForMeal,
+  filterRecipeForMeal,
+  healthierRecipeSearchQuery,
+  pickBestRecipe,
+} from "@/lib/recipe-selection";
 import { getScanResultTitle, isScannedMeal } from "@/lib/scan-display";
 import { supabase } from "@/lib/supabase";
 import type { HealthProfile, ScanResult } from "@/types/food";
@@ -155,7 +161,7 @@ export function createSafeRecipeAdaptation(
     instructions: recipe.instructions,
     changes: [],
     warnings: requiredWarnings(recipe, context),
-    note: "The recipe could not be safely adapted, so the original ingredients were preserved.",
+    note: "Shown as a practical healthier home-cook option. The recipe could not be safely AI-adapted, so the original ingredients were preserved.",
   };
 }
 
@@ -204,8 +210,13 @@ function mealDbSearchQueries(title: string): string[] {
       /\b(pasta|chicken|curry|soup|salad|rice|burger|pizza|salmon|beef|pork|taco|noodles?|stew|lentils?)\b/i,
     )?.[0] ?? "";
   const shorter = clean.split(/\bwith\b|,|—|-/i)[0]?.trim() ?? "";
+  const healthyCategory = category ? `healthy ${category}` : "";
   return [
-    ...new Set([clean, shorter, category].filter((value) => value.length >= 2)),
+    ...new Set(
+      [clean, shorter, healthyCategory, category].filter(
+        (value) => value.length >= 2,
+      ),
+    ),
   ];
 }
 
@@ -279,7 +290,9 @@ function normalizeMealDbRecipe(meal: MealDbMeal): NormalizedRecipe | null {
  */
 export async function fetchDetailedPublicRecipe(
   title: string,
+  mealFoods: readonly string[] = [],
 ): Promise<NormalizedRecipe | null> {
+  const candidates: NormalizedRecipe[] = [];
   for (const query of mealDbSearchQueries(title)) {
     try {
       const response = await fetch(
@@ -289,13 +302,14 @@ export async function fetchDetailedPublicRecipe(
       const body = (await response.json()) as { meals?: MealDbMeal[] | null };
       for (const meal of body.meals ?? []) {
         const normalized = normalizeMealDbRecipe(meal);
-        if (normalized) return normalized;
+        if (normalized) candidates.push(normalized);
       }
+      if (candidates.length >= 5) break;
     } catch {
       // Try the next query, then let the caller use the bundled offline fallback.
     }
   }
-  return null;
+  return pickBestRecipe(candidates, title, mealFoods);
 }
 
 export async function adaptRecipe(
@@ -541,20 +555,20 @@ export async function createRecipeFromMeal(
   }
 
   const mealTitle = getScanResultTitle(scan);
+  const mealFoods = (scan.mealIngredients ?? [])
+    .map((item) => item.name)
+    .slice(0, 8);
+  const searchQuery = healthierRecipeSearchQuery(mealTitle, mealFoods);
   let baseRecipe: NormalizedRecipe | null = null;
   let usedStaticFallback = false;
   try {
-    const response = await fetchRecipesForProfile(
-      mealTitle.slice(0, 120),
-      profile,
-      5,
-    );
-    baseRecipe = response.recipes[0] ?? null;
+    const response = await fetchRecipesForProfile(searchQuery, profile, 8);
+    baseRecipe = pickBestRecipe(response.recipes, mealTitle, mealFoods);
   } catch {
     // Offline or unconfigured recipe lookup falls through to bundled recipes.
   }
   if (!baseRecipe) {
-    const publicRecipe = await fetchDetailedPublicRecipe(mealTitle);
+    const publicRecipe = await fetchDetailedPublicRecipe(mealTitle, mealFoods);
     baseRecipe =
       publicRecipe && isRecipeCompatibleWithProfile(publicRecipe, profile)
         ? publicRecipe
@@ -572,9 +586,11 @@ export async function createRecipeFromMeal(
     usedStaticFallback = true;
   }
 
+  baseRecipe = filterRecipeForMeal(baseRecipe, mealTitle, mealFoods);
+
   const priorMeal: PriorMealContext = {
     mealType: scan.mealType,
-    foods: (scan.mealIngredients ?? []).map((item) => item.name).slice(0, 8),
+    foods: mealFoods,
   };
   const hasAiConsent = await getAiThirdPartySharingConsent();
   const result = hasAiConsent
@@ -586,12 +602,28 @@ export async function createRecipeFromMeal(
         ),
         usedFallback: true,
       };
-  if (!isRecipeCompatibleWithProfile(result.adaptation, profile)) {
+  const filteredIngredients = filterIngredientsForMeal(
+    result.adaptation.ingredients,
+    mealTitle,
+    mealFoods,
+  );
+  const adaptation = {
+    ...result.adaptation,
+    ingredients:
+      filteredIngredients.length > 0
+        ? filteredIngredients
+        : result.adaptation.ingredients,
+  };
+  if (!isRecipeCompatibleWithProfile(adaptation, profile)) {
     throw new Error(
       "No recipe was recommended because the adapted ingredients conflict with your profile.",
     );
   }
   const score = scan.analysis?.overallScore ?? null;
+  const ready =
+    baseRecipe.readyInMinutes != null
+      ? ` About ${baseRecipe.readyInMinutes} minutes.`
+      : "";
   const recipe: SavedRecipe = {
     id: `meal-${scan.id}-${baseRecipe.id}`,
     sourceScanId: scan.id,
@@ -600,10 +632,10 @@ export async function createRecipeFromMeal(
     sourceMealType: scan.mealType ?? null,
     rationale:
       score == null
-        ? `This recipe keeps the connection to your ${mealTitle} scan while offering a practical home-cooked option.`
-        : `Based on your ${mealTitle} scan (${Math.round(score)}/100), this option emphasizes recognizable ingredients and practical substitutions where available.`,
+        ? `A healthier, easy home-cooked alternative inspired by your ${mealTitle} scan.${ready}`
+        : `A healthier, easy alternative to your ${mealTitle} scan (${Math.round(score)}/100), chosen for practical weeknight cooking and clearer ingredients.${ready}`,
     baseRecipe,
-    adaptation: result.adaptation,
+    adaptation,
     usedAiAdaptation: hasAiConsent && !result.usedFallback,
     usedStaticFallback,
     createdAt: Date.now(),

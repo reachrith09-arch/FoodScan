@@ -1,6 +1,5 @@
 import { useRouter } from "expo-router";
 import {
-  Award,
   CalendarDays,
   ChefHat,
   ChevronRight,
@@ -518,13 +517,6 @@ export function GamificationCard({
           subtitle={questHint}
           isDark={isDark}
           onPress={() => router.push("/weekly-quests")}
-        />
-        <CompactLink
-          icon={Award}
-          title="Goals"
-          subtitle="Edit your health goals"
-          isDark={isDark}
-          onPress={() => router.push("/(tabs)/profile")}
         />
       </View>
     </View>

@@ -1,4 +1,5 @@
 import { useFocusEffect } from "@react-navigation/native";
+import { useRouter } from "expo-router";
 import {
   Crown,
   Download,
@@ -58,11 +59,13 @@ import {
   BODY_SIZES,
   TITLE_SIZES,
   useFontSize,
+  useOnboarding,
   useUnits,
 } from "@/lib/use-settings";
 import { refreshHomeWidget } from "@/lib/widget-data";
 
 export default function SettingsScreen() {
+  const router = useRouter();
   const {
     isPro,
     showPaywall,
@@ -70,6 +73,7 @@ export default function SettingsScreen() {
     purchasesAvailable,
     resetPurchasesForTesting,
   } = useSubscription();
+  const { resetOnboarding, refresh: refreshOnboarding } = useOnboarding();
   const [restoringPurchases, setRestoringPurchases] = React.useState(false);
   const [resettingPro, setResettingPro] = React.useState(false);
   const { setColorScheme: setNativeWindScheme } = useNativeWindScheme();
@@ -203,7 +207,12 @@ export default function SettingsScreen() {
                         setAiSharingOn(false);
                         await refreshAiConsent();
                         await refreshHomeWidget();
-                        Alert.alert("Data reset", "FoodScan data on this device has been cleared.");
+                        await refreshOnboarding();
+                        Alert.alert(
+                          "Data reset",
+                          "FoodScan data on this device has been cleared.",
+                        );
+                        router.replace("/onboarding");
                       } catch (e) {
                         Alert.alert(
                           "Reset failed",
@@ -353,45 +362,75 @@ export default function SettingsScreen() {
             </RNText>
           </Pressable>
           {__DEV__ ? (
-            <Pressable
-              onPress={() => {
-                if (resettingPro) return;
-                setResettingPro(true);
-                void (async () => {
-                  try {
-                    await resetPurchasesForTesting();
-                    Alert.alert(
-                      "Pro cleared",
-                      "Local Pro unlock removed for testing. Reload if it comes back — keep DEV_UNLOCK_PRO=0.",
-                    );
-                  } finally {
-                    setResettingPro(false);
-                  }
-                })();
-              }}
-              disabled={resettingPro}
-              accessibilityRole="button"
-              accessibilityLabel="Clear Pro for testing"
-              style={{
-                borderRadius: 14,
-                borderWidth: 1,
-                borderColor: border,
-                backgroundColor: inputBg,
-                paddingVertical: 14,
-                alignItems: "center",
-                opacity: resettingPro ? 0.6 : 1,
-              }}
-            >
-              <RNText
+            <>
+              <Pressable
+                onPress={() => {
+                  if (resettingPro) return;
+                  setResettingPro(true);
+                  void (async () => {
+                    try {
+                      await resetPurchasesForTesting();
+                      Alert.alert(
+                        "Pro cleared",
+                        "Local Pro unlock removed for testing. Reload if it comes back — keep DEV_UNLOCK_PRO=0.",
+                      );
+                    } finally {
+                      setResettingPro(false);
+                    }
+                  })();
+                }}
+                disabled={resettingPro}
+                accessibilityRole="button"
+                accessibilityLabel="Clear Pro for testing"
                 style={{
-                  color: textPrimary,
-                  fontSize: 15,
-                  fontWeight: "700",
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: border,
+                  backgroundColor: inputBg,
+                  paddingVertical: 14,
+                  alignItems: "center",
+                  opacity: resettingPro ? 0.6 : 1,
                 }}
               >
-                {resettingPro ? "Clearing…" : "Clear Pro for testing"}
-              </RNText>
-            </Pressable>
+                <RNText
+                  style={{
+                    color: textPrimary,
+                    fontSize: 15,
+                    fontWeight: "700",
+                  }}
+                >
+                  {resettingPro ? "Clearing…" : "Clear Pro for testing"}
+                </RNText>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  void (async () => {
+                    await resetOnboarding();
+                    router.replace("/onboarding");
+                  })();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Replay onboarding tour"
+                style={{
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: border,
+                  backgroundColor: inputBg,
+                  paddingVertical: 14,
+                  alignItems: "center",
+                }}
+              >
+                <RNText
+                  style={{
+                    color: textPrimary,
+                    fontSize: 15,
+                    fontWeight: "700",
+                  }}
+                >
+                  Replay onboarding
+                </RNText>
+              </Pressable>
+            </>
           ) : null}
         </SurfaceCard>
 

@@ -1,6 +1,6 @@
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
-import { Stack } from "expo-router";
+import { Stack, useRouter, useSegments } from "expo-router";
 import * as React from "react";
 import {
   LogBox,
@@ -33,7 +33,12 @@ import { SubscriptionProvider } from "@/lib/revenuecat";
 import { THEME } from "@/lib/theme";
 import { reassertStoredColorScheme } from "@/lib/theme-preference";
 import { FONT, fontMap } from "@/lib/typography";
-import { FontSizeProvider, UnitsProvider } from "@/lib/use-settings";
+import {
+  FontSizeProvider,
+  OnboardingProvider,
+  UnitsProvider,
+  useOnboarding,
+} from "@/lib/use-settings";
 import { refreshHomeWidget } from "@/lib/widget-data";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -41,6 +46,42 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 export const unstable_settings = {
   anchor: "(tabs)",
 };
+
+function RootNavigator({ backgroundColor }: { backgroundColor: string }) {
+  const router = useRouter();
+  const segments = useSegments();
+  const { ready, onboardingDone } = useOnboarding();
+
+  React.useEffect(() => {
+    if (!ready) return;
+    const onOnboarding = segments[0] === "onboarding";
+    if (!onboardingDone && !onOnboarding) {
+      router.replace("/onboarding");
+      return;
+    }
+    if (onboardingDone && onOnboarding) {
+      router.replace("/(tabs)");
+    }
+  }, [ready, onboardingDone, router, segments]);
+
+  if (!ready) {
+    return <View style={{ flex: 1, backgroundColor }} />;
+  }
+
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen
+        name="onboarding"
+        options={{
+          presentation: "fullScreenModal",
+          animation: "fade",
+          gestureEnabled: false,
+        }}
+      />
+    </Stack>
+  );
+}
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
@@ -88,19 +129,19 @@ export default function RootLayout() {
     <SubscriptionProvider>
       <FontSizeProvider>
         <UnitsProvider>
-          <View style={{ flex: 1, backgroundColor }}>
-            <RNStatusBar
-              barStyle={barStyle}
-              backgroundColor={backgroundColor}
-            />
-            <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-              <Stack screenOptions={{ headerShown: false }}>
-                <Stack.Screen name="(tabs)" />
-              </Stack>
-            </SafeAreaView>
-            <StreakCelebrationHost />
-            <EarnCelebrationHost />
-          </View>
+          <OnboardingProvider>
+            <View style={{ flex: 1, backgroundColor }}>
+              <RNStatusBar
+                barStyle={barStyle}
+                backgroundColor={backgroundColor}
+              />
+              <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
+                <RootNavigator backgroundColor={backgroundColor} />
+              </SafeAreaView>
+              <StreakCelebrationHost />
+              <EarnCelebrationHost />
+            </View>
+          </OnboardingProvider>
         </UnitsProvider>
       </FontSizeProvider>
     </SubscriptionProvider>

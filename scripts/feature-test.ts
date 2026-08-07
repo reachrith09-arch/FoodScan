@@ -4,11 +4,18 @@ import { getRecipeProfileConflicts } from "../lib/recipe-compatibility";
 import { selectRecipeSourceMeals } from "../lib/recipe-history";
 import { analyzeProduct } from "../lib/scoring";
 import {
+  filterIngredientsForMeal,
+  healthierRecipeSearchQuery,
+  pickBestRecipe,
+  scoreRecipeCandidate,
+} from "../lib/recipe-selection";
+import {
   normalizeShoppingListName,
   shoppingListDedupeKey,
+  shoppingListLabelFromRecipeIngredient,
 } from "../lib/shopping-list-normalize";
 import type { ScanResult } from "../types/food";
-import { savedRecipeSchema } from "../types/recipe";
+import { savedRecipeSchema, type NormalizedRecipe } from "../types/recipe";
 
 function meal(
   id: string,
@@ -28,10 +35,139 @@ function meal(
   };
 }
 
-assert.equal(normalizeShoppingListName("  brown   rice  "), "brown rice");
+assert.equal(normalizeShoppingListName("  brown   rice  "), "Brown Rice");
+assert.equal(normalizeShoppingListName("To serve Pretzels"), "Pretzels");
+assert.equal(normalizeShoppingListName("to serve, pretzels"), "Pretzels");
+assert.equal(
+  normalizeShoppingListName("For the topping: crushed pretzels"),
+  "Crushed Pretzels",
+);
+assert.equal(normalizeShoppingListName("salt to taste"), "Salt");
+assert.equal(normalizeShoppingListName("to serve"), "");
 assert.equal(
   shoppingListDedupeKey("Brown Rice"),
   shoppingListDedupeKey(" brown  rice "),
+);
+assert.equal(
+  shoppingListLabelFromRecipeIngredient({
+    name: "pretzels",
+    original: "To serve Pretzels",
+    amount: null,
+    unit: "",
+  }),
+  "Pretzels",
+);
+assert.equal(
+  shoppingListLabelFromRecipeIngredient({
+    name: "olive oil",
+    original: "2 tbsp olive oil",
+    amount: 2,
+    unit: "tbsp",
+  }),
+  "2 tbsp Olive Oil",
+);
+
+assert.match(
+  healthierRecipeSearchQuery("Noodle bowl salad", ["noodles", "cabbage"]),
+  /healthy easy/i,
+);
+
+function candidate(
+  partial: Partial<NormalizedRecipe> &
+    Pick<NormalizedRecipe, "id" | "title" | "ingredients">,
+): NormalizedRecipe {
+  return {
+    source: "spoonacular",
+    imageUrl: null,
+    sourceUrl: null,
+    servings: 2,
+    readyInMinutes: 25,
+    summary: "",
+    diets: [],
+    dishTypes: [],
+    cuisines: [],
+    instructions: ["Mix.", "Serve."],
+    nutrition: [],
+    warnings: [],
+    ...partial,
+  };
+}
+
+const noodleMeal = "Noodle bowl salad";
+const noodleFoods = ["noodles", "cabbage", "carrot"];
+const pretzelHeavy = candidate({
+  id: 11,
+  title: "Snack salad with pretzels",
+  sourceUrl: "https://example.com/pretzel-salad",
+  ingredients: [
+    {
+      id: null,
+      name: "pretzels",
+      original: "To serve Pretzels",
+      amount: null,
+      unit: "",
+      aisle: null,
+      meta: [],
+    },
+    {
+      id: null,
+      name: "lettuce",
+      original: "lettuce",
+      amount: null,
+      unit: "",
+      aisle: null,
+      meta: [],
+    },
+  ],
+});
+const healthyNoodle = candidate({
+  id: 12,
+  title: "Easy healthy noodle bowl",
+  sourceUrl: "https://www.bbcgoodfood.com/recipes/noodle-bowl",
+  readyInMinutes: 20,
+  ingredients: [
+    {
+      id: null,
+      name: "noodles",
+      original: "200 g noodles",
+      amount: 200,
+      unit: "g",
+      aisle: null,
+      meta: [],
+    },
+    {
+      id: null,
+      name: "cabbage",
+      original: "1 cup shredded cabbage",
+      amount: 1,
+      unit: "cup",
+      aisle: null,
+      meta: [],
+    },
+    {
+      id: null,
+      name: "soy sauce",
+      original: "1 tbsp soy sauce",
+      amount: 1,
+      unit: "tbsp",
+      aisle: null,
+      meta: [],
+    },
+  ],
+});
+assert.ok(
+  scoreRecipeCandidate(healthyNoodle, noodleMeal, noodleFoods) >
+    scoreRecipeCandidate(pretzelHeavy, noodleMeal, noodleFoods),
+);
+assert.equal(
+  pickBestRecipe([pretzelHeavy, healthyNoodle], noodleMeal, noodleFoods)?.id,
+  12,
+);
+assert.deepEqual(
+  filterIngredientsForMeal(pretzelHeavy.ingredients, noodleMeal, noodleFoods).map(
+    (item) => item.name,
+  ),
+  ["lettuce"],
 );
 
 const history = [

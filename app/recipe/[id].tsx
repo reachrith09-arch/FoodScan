@@ -35,7 +35,10 @@ import {
   setRecipeCooked,
 } from "@/lib/recipe-service";
 import { useSubscription } from "@/lib/revenuecat";
-import { addShoppingListItems } from "@/lib/shopping-list";
+import {
+  addShoppingListItems,
+  shoppingListLabelFromRecipeIngredient,
+} from "@/lib/shopping-list";
 import { getHealthProfile, getScanHistory } from "@/lib/storage";
 import { THEME } from "@/lib/theme";
 import { FONT } from "@/lib/typography";
@@ -128,8 +131,8 @@ export default function RecipeDetailScreen() {
     setAdding(true);
     try {
       const result = await addShoppingListItems(
-        recipe.adaptation.ingredients.map(
-          (ingredient) => ingredient.original || ingredient.name,
+        recipe.adaptation.ingredients.map((ingredient) =>
+          shoppingListLabelFromRecipeIngredient(ingredient),
         ),
         {
           type: "recipe",

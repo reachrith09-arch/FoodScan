@@ -4,7 +4,10 @@ import {
   shoppingListDedupeKey,
 } from "@/lib/shopping-list-normalize";
 
-export { normalizeShoppingListName } from "@/lib/shopping-list-normalize";
+export {
+  normalizeShoppingListName,
+  shoppingListLabelFromRecipeIngredient,
+} from "@/lib/shopping-list-normalize";
 
 const SHOPPING_LIST_KEY = "SHOPPING_LIST";
 

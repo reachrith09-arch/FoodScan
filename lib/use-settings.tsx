@@ -107,22 +107,64 @@ export function useUnits(): UnitsContextValue {
   return ctx;
 }
 
-export function useOnboarding(): {
+type OnboardingContextValue = {
+  /** False until settings have been loaded once. */
+  ready: boolean;
   onboardingDone: boolean;
   dismissOnboarding: () => Promise<void>;
+  /** Dev / reset helper — marks tour incomplete and reloads flag. */
+  resetOnboarding: () => Promise<void>;
   refresh: () => Promise<void>;
-} {
+};
+
+const OnboardingContext = React.createContext<OnboardingContextValue | null>(
+  null,
+);
+
+export function OnboardingProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const [ready, setReady] = React.useState(false);
   const [onboardingDone, setOnboardingDone] = React.useState(false);
   const refresh = React.useCallback(async () => {
     const s = await getSettings();
     setOnboardingDone(!!s.onboardingDone);
+    setReady(true);
   }, []);
   const dismissOnboarding = React.useCallback(async () => {
     await setSettings({ onboardingDone: true });
     setOnboardingDone(true);
   }, []);
+  const resetOnboarding = React.useCallback(async () => {
+    await setSettings({ onboardingDone: false });
+    setOnboardingDone(false);
+  }, []);
   React.useEffect(() => {
-    refresh();
+    void refresh();
   }, [refresh]);
-  return { onboardingDone, dismissOnboarding, refresh };
+  const value = React.useMemo(
+    () => ({
+      ready,
+      onboardingDone,
+      dismissOnboarding,
+      resetOnboarding,
+      refresh,
+    }),
+    [ready, onboardingDone, dismissOnboarding, resetOnboarding, refresh],
+  );
+  return (
+    <OnboardingContext.Provider value={value}>
+      {children}
+    </OnboardingContext.Provider>
+  );
+}
+
+export function useOnboarding(): OnboardingContextValue {
+  const ctx = React.useContext(OnboardingContext);
+  if (!ctx) {
+    throw new Error("useOnboarding must be used within OnboardingProvider");
+  }
+  return ctx;
 }

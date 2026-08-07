@@ -201,8 +201,17 @@ Deno.serve(async (request: Request) => {
     );
     searchUrl.searchParams.set("apiKey", apiKey);
     searchUrl.searchParams.set("query", parsed.data.query);
-    searchUrl.searchParams.set("number", String(parsed.data.limit));
+    // Fetch a few extras so the client can rank for easy + reputable fits.
+    searchUrl.searchParams.set(
+      "number",
+      String(Math.min(10, Math.max(parsed.data.limit, parsed.data.limit + 3))),
+    );
     searchUrl.searchParams.set("instructionsRequired", "true");
+    searchUrl.searchParams.set("addRecipeInformation", "true");
+    // Prefer quicker, healthier home-cook options over elaborate restaurant copies.
+    searchUrl.searchParams.set("maxReadyTime", "45");
+    searchUrl.searchParams.set("sort", "healthiness");
+    searchUrl.searchParams.set("sortDirection", "desc");
     if (parsed.data.diet) searchUrl.searchParams.set("diet", parsed.data.diet);
     if (parsed.data.intolerances.length) {
       searchUrl.searchParams.set(
