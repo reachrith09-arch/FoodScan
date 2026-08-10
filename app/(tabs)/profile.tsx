@@ -174,7 +174,7 @@ export default function ProfileScreen() {
       >
         <PageIntro
           title="About you"
-          subtitle="So scores and alerts match your body"
+          subtitle="Used for personalized scores and alerts"
           isDark={isDark}
         />
 

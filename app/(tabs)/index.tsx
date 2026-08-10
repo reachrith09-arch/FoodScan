@@ -253,7 +253,7 @@ export default function HomeScreen() {
               lineHeight: 21,
             }}
           >
-            Scan it to see how it compares for your preferences
+            Scan for a personal score
           </RNText>
         </View>
 

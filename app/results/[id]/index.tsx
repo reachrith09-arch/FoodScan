@@ -33,6 +33,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ExpandableSection } from "@/components/expandable-section";
 import { FoodAssistantChat } from "@/components/food-assistant-chat";
 import { ScoreGauge } from "@/components/graphics/score-gauge";
 import { SubscoreBars } from "@/components/graphics/subscore-bars";
@@ -891,48 +892,49 @@ export default function ResultIndexScreen() {
               );
             })()}
 
-            <RNText
-              style={{
-                color: isDark ? "#a1a1aa" : THEME.mutedGrey,
-                fontSize: 12,
-                lineHeight: 17,
-              }}
-            >
-              Algorithm-based comparison within FoodScan—not an absolute health
-              measure, clinical grade, or medical advice.
-            </RNText>
+            <ExpandableSection title="About this score" isDark={isDark}>
+              <View style={{ gap: 8 }}>
+                <RNText
+                  style={{
+                    color: isDark ? "#a1a1aa" : THEME.mutedGrey,
+                    fontSize: 12,
+                    lineHeight: 17,
+                  }}
+                >
+                  Comparison score inside FoodScan—not medical advice.
+                </RNText>
 
-            {scannedMeal ? (
-              <RNText
-                style={{
-                  color: isDark ? "#a1a1aa" : THEME.mutedGrey,
-                  fontSize: 12,
-                  lineHeight: 17,
-                }}
-              >
-                {mealConfidence != null
-                  ? `Photo estimate confidence: ${confidenceLabel(mealConfidence)} (${mealConfidence}%). `
-                  : "Photo estimate confidence: not reported. "}
-                Portions, cooking oils, preparation methods, and hidden
-                ingredients can change this comparison—treat photo meals as
-                uncertain estimates, not exact nutrition.
-              </RNText>
-            ) : null}
+                {scannedMeal ? (
+                  <RNText
+                    style={{
+                      color: isDark ? "#a1a1aa" : THEME.mutedGrey,
+                      fontSize: 12,
+                      lineHeight: 17,
+                    }}
+                  >
+                    {mealConfidence != null
+                      ? `Photo estimate: ${confidenceLabel(mealConfidence)} (${mealConfidence}%). `
+                      : "Photo estimate: not reported. "}
+                    Portions and cooking can change the result.
+                  </RNText>
+                ) : null}
 
-            {analysis.dataConfidence &&
-            analysis.dataConfidence.level !== "high" ? (
-              <RNText
-                style={{
-                  color: isDark ? "#a1a1aa" : THEME.mutedGrey,
-                  fontSize: 12,
-                  lineHeight: 16,
-                }}
-              >
-                {analysis.dataConfidence.level === "low"
-                  ? "Limited nutrition data — score capped until more fields are known."
-                  : `Partial data (missing ${analysis.dataConfidence.missing.join(", ") || "some fields"}). Score may change if the product is updated.`}
-              </RNText>
-            ) : null}
+                {analysis.dataConfidence &&
+                analysis.dataConfidence.level !== "high" ? (
+                  <RNText
+                    style={{
+                      color: isDark ? "#a1a1aa" : THEME.mutedGrey,
+                      fontSize: 12,
+                      lineHeight: 16,
+                    }}
+                  >
+                    {analysis.dataConfidence.level === "low"
+                      ? "Limited nutrition data — score capped until more is known."
+                      : `Partial data (missing ${analysis.dataConfidence.missing.join(", ") || "some fields"}).`}
+                  </RNText>
+                ) : null}
+              </View>
+            </ExpandableSection>
 
             {(() => {
               const explained = getProfileExplainedScore(
@@ -1396,9 +1398,7 @@ export default function ResultIndexScreen() {
                       }}
                       numberOfLines={1}
                     >
-                      {storeChain
-                        ? `Biased to ${storeChain.displayName} brands`
-                        : swaps.description}
+                      {swaps.description}
                     </RNText>
                   </View>
                   <ChevronRight size={18} color={THEME.primaryBright} />

@@ -71,11 +71,9 @@ export default function SettingsScreen() {
     showPaywall,
     restorePurchases,
     purchasesAvailable,
-    resetPurchasesForTesting,
   } = useSubscription();
-  const { resetOnboarding, refresh: refreshOnboarding } = useOnboarding();
+  const { refresh: refreshOnboarding } = useOnboarding();
   const [restoringPurchases, setRestoringPurchases] = React.useState(false);
-  const [resettingPro, setResettingPro] = React.useState(false);
   const { setColorScheme: setNativeWindScheme } = useNativeWindScheme();
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
@@ -361,77 +359,6 @@ export default function SettingsScreen() {
               {restoringPurchases ? "Restoring…" : "Restore purchases"}
             </RNText>
           </Pressable>
-          {__DEV__ ? (
-            <>
-              <Pressable
-                onPress={() => {
-                  if (resettingPro) return;
-                  setResettingPro(true);
-                  void (async () => {
-                    try {
-                      await resetPurchasesForTesting();
-                      Alert.alert(
-                        "Pro cleared",
-                        "Local Pro unlock removed for testing. Reload if it comes back — keep DEV_UNLOCK_PRO=0.",
-                      );
-                    } finally {
-                      setResettingPro(false);
-                    }
-                  })();
-                }}
-                disabled={resettingPro}
-                accessibilityRole="button"
-                accessibilityLabel="Clear Pro for testing"
-                style={{
-                  borderRadius: 14,
-                  borderWidth: 1,
-                  borderColor: border,
-                  backgroundColor: inputBg,
-                  paddingVertical: 14,
-                  alignItems: "center",
-                  opacity: resettingPro ? 0.6 : 1,
-                }}
-              >
-                <RNText
-                  style={{
-                    color: textPrimary,
-                    fontSize: 15,
-                    fontWeight: "700",
-                  }}
-                >
-                  {resettingPro ? "Clearing…" : "Clear Pro for testing"}
-                </RNText>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  void (async () => {
-                    await resetOnboarding();
-                    router.replace("/onboarding");
-                  })();
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Replay onboarding tour"
-                style={{
-                  borderRadius: 14,
-                  borderWidth: 1,
-                  borderColor: border,
-                  backgroundColor: inputBg,
-                  paddingVertical: 14,
-                  alignItems: "center",
-                }}
-              >
-                <RNText
-                  style={{
-                    color: textPrimary,
-                    fontSize: 15,
-                    fontWeight: "700",
-                  }}
-                >
-                  Replay onboarding
-                </RNText>
-              </Pressable>
-            </>
-          ) : null}
         </SurfaceCard>
 
         <SectionHeader title="Display" isDark={isDark} />
