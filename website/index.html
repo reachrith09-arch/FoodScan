@@ -3,152 +3,581 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>FoodScan — Ingredient intelligence for real meals</title>
+    <title>FoodScan — Know what you eat</title>
     <meta
       name="description"
-      content="FoodScan for iOS: barcode and label capture, meal understanding, structured scores, and a context-aware assistant—without treating nutrition as a slogan."
+      content="Scan barcodes, labels, and meals. Get a personal health score, smarter swaps, recipes, and a shopping list—all tailored to your health profile."
     />
     <link rel="icon" href="images/icon.png" type="image/png" sizes="any" />
     <link rel="stylesheet" href="./styles.css" />
-    <meta name="theme-color" content="#14532d" />
+    <meta name="theme-color" content="#15803d" />
   </head>
   <body>
     <header class="site-header">
       <div class="wrap">
         <a class="brand" href="index.html" id="top">
-          <img
-            src="images/icon.png"
-            alt=""
-            width="40"
-            height="40"
-            class="brand-img"
-            decoding="async"
-          />
+          <img src="images/icon.png" alt="" width="38" height="38" class="brand-img" decoding="async" />
           <span>FoodScan</span>
         </a>
-        <nav class="nav-links" aria-label="Primary">
-          <a href="index.html" class="nav-active" aria-current="page">Home</a>
-          <a href="scanning.html">Scanning</a>
-          <a href="scores-insights.html">Scores</a>
-          <a href="assistant.html">Assistant</a>
+        <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="primary-nav">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round" />
+          </svg>
+        </button>
+        <nav class="nav-links" id="primary-nav" aria-label="Primary">
+          <a href="#features">Features</a>
+          <a href="#how-it-works">How it works</a>
+          <a href="#about">About</a>
           <a href="privacy-security.html">Privacy</a>
-          <a href="faq.html">FAQ</a>
-          <a class="btn btn-primary" href="download.html">App Store</a>
+          <a class="btn btn-primary" href="download.html">Download</a>
         </nav>
       </div>
     </header>
 
     <main>
-      <section class="hero">
+      <section class="hero-split">
+        <div class="wrap hero-grid">
+          <div class="hero-copy hero-enter">
+            <span class="hero-eyebrow">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="4" />
+                <path d="M8 12h8M12 8v8" stroke-linecap="round" />
+              </svg>
+              For iPhone &amp; iPad
+            </span>
+            <h1>Know what you eat—before you buy it</h1>
+            <p class="lead">
+              FoodScan reads barcodes, nutrition labels, and meal photos, then scores them against
+              <em>your</em> allergies, conditions, and goals—not a generic label on the package.
+              Get ingredient clarity, smarter swaps, and recipes you can cook tonight.
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="download.html">Get the app</a>
+              <a class="btn btn-outline" href="#how-it-works">See how it works</a>
+            </div>
+            <p class="hero-note">
+              <strong>Free to start.</strong> Pro unlocks unlimited scans, recipes, and insights.
+            </p>
+          </div>
+
+          <div class="phone-wrap hero-enter-delay">
+            <div class="phone" aria-hidden="true">
+              <div class="phone-screen">
+                <div class="phone-status">
+                  <span>9:41</span>
+                  <span>●●●</span>
+                </div>
+                <div class="phone-body">
+                  <h2 class="phone-title">FoodScan</h2>
+                  <p class="phone-sub">Scan for a personal score</p>
+                  <div class="phone-card">
+                    <div class="phone-card-label">Quick scan</div>
+                    <p class="phone-card-title">Barcode · Label · Meal</p>
+                    <p class="phone-card-sub">Point your camera and go</p>
+                  </div>
+                  <div class="phone-tiles">
+                    <div class="phone-tile">
+                      <div class="phone-tile-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" stroke-linecap="round" />
+                        </svg>
+                      </div>
+                      <span>Insights</span>
+                    </div>
+                    <div class="phone-tile">
+                      <div class="phone-tile-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z" />
+                          <path d="M3 6h18M16 10a4 4 0 01-8 0" stroke-linecap="round" />
+                        </svg>
+                      </div>
+                      <span>Recipes</span>
+                    </div>
+                  </div>
+                  <div class="phone-score reveal is-visible">
+                    <div class="score-ring-wrap">
+                      <svg class="score-ring" viewBox="0 0 56 56" aria-hidden="true">
+                        <circle class="score-ring-track" cx="28" cy="28" r="24" />
+                        <circle class="score-ring-progress" cx="28" cy="28" r="24" />
+                      </svg>
+                      <div class="score-ring-inner">78</div>
+                    </div>
+                    <div class="phone-score-text">
+                      <strong>Greek yogurt · plain</strong>
+                      <span>Good fit for your profile</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="info-strip">
         <div class="wrap">
-          <img
-            class="hero-logo"
-            src="images/icon.png"
-            alt="FoodScan app icon"
-            width="134"
-            height="116"
-            decoding="async"
-          />
-          <span class="hero-badge">iOS · Camera-first</span>
-          <h1>Ingredient intelligence for packaged food and plates—not a calorie sticker</h1>
-          <p class="hero-lead">
-            FoodScan connects what you scan to structured ingredients, nutrition tables, health and
-            exposure angles, and swap ideas. The assistant answers in the context of
-            <em>your</em> last result—not generic wellness copy.
-          </p>
-          <div class="hero-cta">
-            <a class="btn btn-primary" href="download.html">Get it on the App Store</a>
-            <a class="btn btn-outline" href="scanning.html">How scanning works</a>
+          <div class="info-strip-grid reveal">
+            <div class="info-stat">
+              <strong>3</strong>
+              <span>Scan modes — barcode, label, and meal photo</span>
+            </div>
+            <div class="info-stat">
+              <strong>5</strong>
+              <span>Scoring dimensions weighted to your profile</span>
+            </div>
+            <div class="info-stat">
+              <strong>OFF</strong>
+              <span>Open Food Facts + label OCR for packaged goods</span>
+            </div>
+            <div class="info-stat">
+              <strong>Local</strong>
+              <span>Health profile stored on your device</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section>
+        <div class="wrap">
+          <div class="section-head reveal">
+            <span class="section-eyebrow">The gap we set out to close</span>
+            <h2>Generic scores don't know you</h2>
+            <p>
+              Nutri-Score and traffic-light labels are useful starting points—but they weren't
+              built for your specific allergies, medications, or what your dietitian asked you to
+              watch. FoodScan was designed to fill that gap.
+            </p>
+          </div>
+          <div class="why-grid">
+            <div class="why-card why-card-problem reveal">
+              <h3>What most food apps miss</h3>
+              <ul class="why-list">
+                <li>Calorie counts without ingredient context</li>
+                <li>One-size-fits-all grades on the package</li>
+                <li>No connection between a scan and your health profile</li>
+                <li>Recipes that don't relate to what you actually eat</li>
+                <li>Long ingredient lists with no plain-language summary</li>
+              </ul>
+            </div>
+            <div class="why-card why-card-solution reveal">
+              <h3>What FoodScan adds</h3>
+              <p>
+                A structured read of ingredients, nutrition, processing level, and additives—then
+                a 0–100 score adjusted for <em>your</em> profile. Swaps, recipes, and a shopping
+                list follow from the same scan, so you leave the aisle with a plan, not just a number.
+              </p>
+              <p>
+                The assistant answers in the context of your last result, not generic wellness
+                copy. And when data is uncertain, we say so.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="section-alt">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <span class="section-eyebrow">Features</span>
+            <h2>From the grocery aisle to your kitchen</h2>
+            <p>
+              Scan once. Understand ingredients, see a personal score, find swaps, cook a
+              healthier alternative, and shop for it—all in one flow.
+            </p>
+          </div>
+          <div class="feature-grid" data-stagger="70">
+            <article class="feature-card reveal">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2" stroke-linecap="round" />
+                  <rect x="7" y="7" width="10" height="10" rx="1" />
+                </svg>
+              </div>
+              <h3>Scan anything</h3>
+              <p>
+                Barcodes resolve against Open Food Facts. Nutrition labels are read by camera and
+                confirmed before scoring. Meal photos are recognized and broken into ingredients.
+              </p>
+              <p class="feature-detail"><strong>Also:</strong> receipt scanning to score recent purchases and suggest store-specific swaps.</p>
+            </article>
+            <article class="feature-card reveal">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 3" stroke-linecap="round" />
+                </svg>
+              </div>
+              <h3>Personal scores</h3>
+              <p>
+                A 0–100 composite score weighs nutrition, allergen safety, additives, processing
+                (NOVA), and diet fit—then adjusts for your allergies, conditions, goals, and
+                medications.
+              </p>
+              <p class="feature-detail"><strong>Not</strong> a diagnosis. A structured starting point for your own decisions.</p>
+            </article>
+            <article class="feature-card reveal">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+              </div>
+              <h3>Your profile</h3>
+              <p>
+                Set dietary preferences, allergens, health conditions, goals, and medications once.
+                Every product and meal is evaluated against that profile—not an average consumer.
+              </p>
+              <p class="feature-detail"><strong>Stored locally</strong> on your device. You control what you share.</p>
+            </article>
+            <article class="feature-card reveal">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M18 20V10M12 20V4M6 20v-6" stroke-linecap="round" />
+                </svg>
+              </div>
+              <h3>Insights over time</h3>
+              <p>
+                Track ingredient exposure, scanning patterns, and trends across what you buy and
+                eat. Useful context to bring to appointments—not a replacement for clinical labs.
+              </p>
+              <p class="feature-detail"><strong>Exposure</strong> is framed as exploration: what shows up often in your diet?</p>
+            </article>
+            <article class="feature-card reveal">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M6 13h12M6 17h8M6 9h12M4 4h16v16H4z" stroke-linecap="round" />
+                </svg>
+              </div>
+              <h3>Healthier recipes</h3>
+              <p>
+                After a meal scan, get easy home-cook alternatives ranked for your goals—sourced
+                from reputable recipe databases, filtered for relevance, and adapted with bounded
+                AI substitutions that preserve allergy warnings.
+              </p>
+              <p class="feature-detail"><strong>Pro feature.</strong> Online recipes link back to their original source.</p>
+            </article>
+            <article class="feature-card reveal">
+              <div class="feature-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2" />
+                  <rect x="9" y="3" width="6" height="4" rx="1" />
+                  <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <h3>Shopping list</h3>
+              <p>
+                Add all recipe ingredients in one tap. FoodScan strips garnish phrases like "To
+                serve" so your list shows what to actually buy—flour, eggs, olive oil—not
+                instructions.
+              </p>
+              <p class="feature-detail"><strong>Free.</strong> Works with any recipe you save from a scan.</p>
+            </article>
           </div>
         </div>
       </section>
 
       <section>
         <div class="wrap">
-          <h2>Go deeper than the landing-page pitch</h2>
-          <p class="section-lead">
-            These pages explain what the app actually does, where data comes from, and what stays on
-            your device versus the server—so you can decide if FoodScan fits your expectations.
+          <div class="section-head reveal">
+            <span class="section-eyebrow">Scoring methodology</span>
+            <h2>Five dimensions, one clear number</h2>
+            <p>
+              FoodScan's composite score combines structured product data with your health profile.
+              We publish how it works—no black box.
+            </p>
+          </div>
+          <div class="scoring-grid" data-stagger="60">
+            <div class="scoring-pillar reveal">
+              <span class="scoring-weight">26%</span>
+              <h3>Nutrition</h3>
+              <p>Sugar, sodium, saturated fat, fiber, and protein vs. your goals</p>
+            </div>
+            <div class="scoring-pillar reveal">
+              <span class="scoring-weight">22%</span>
+              <h3>Allergen safety</h3>
+              <p>Declared allergens and cross-contact risk for your profile</p>
+            </div>
+            <div class="scoring-pillar reveal">
+              <span class="scoring-weight">20%</span>
+              <h3>Additives</h3>
+              <p>Known additive flags and ingredient complexity</p>
+            </div>
+            <div class="scoring-pillar reveal">
+              <span class="scoring-weight">22%</span>
+              <h3>Processing</h3>
+              <p>NOVA-style ultra-processing level where data exists</p>
+            </div>
+            <div class="scoring-pillar reveal">
+              <span class="scoring-weight">10%</span>
+              <h3>Diet fit</h3>
+              <p>Alignment with your stated dietary preferences and restrictions</p>
+            </div>
+          </div>
+          <p class="scoring-note reveal">
+            Scores are informational. They help you compare options and spot patterns—not replace
+            advice from your clinician or dietitian.
+            <a href="scores-insights.html">Read the full scoring guide →</a>
           </p>
-          <div class="doc-grid">
-            <a class="doc-card" href="scanning.html">
-              <h2>Scanning pipeline</h2>
+        </div>
+      </section>
+
+      <section id="how-it-works" class="section-alt">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <span class="section-eyebrow">How it works</span>
+            <h2>Three steps to smarter eating</h2>
+            <p>No manual food logging. No calorie counting. Scan, understand, act.</p>
+          </div>
+          <div class="steps-row" data-stagger="100">
+            <div class="step-item reveal">
+              <h3>Scan</h3>
               <p>
-                Barcodes and Open Food Facts, label capture with confirmation, meal photos routed
-                through Supabase Edge Functions, and what happens when a product is unknown offline.
+                Point your camera at a barcode, nutrition label, or plate. Confirm ingredients
+                when the app asks—especially for labels and meals where OCR or vision may need
+                your review.
               </p>
-              <div class="read-more">Read scanning →</div>
+              <p class="step-detail">Barcodes work offline when the product is cached. Labels and meals need a network connection.</p>
+            </div>
+            <div class="step-item reveal">
+              <h3>Understand</h3>
+              <p>
+                See your personal score, a full ingredient breakdown, nutrition table, processing
+                level, and swap suggestions ranked for your profile. Ask the assistant follow-up
+                questions in context.
+              </p>
+              <p class="step-detail">Uncertain recognition is flagged—never presented as certainty.</p>
+            </div>
+            <div class="step-item reveal">
+              <h3>Act</h3>
+              <p>
+                Save healthier picks to your history, open a recipe alternative, or add ingredients
+                to your shopping list. Insights build over time as you scan more.
+              </p>
+              <p class="step-detail">Recipes are ranked as healthier, easy alternatives—not unrelated garnish sides.</p>
+            </div>
+          </div>
+          <div class="pill-row reveal">
+            <span class="pill">Open Food Facts</span>
+            <span class="pill">Label OCR</span>
+            <span class="pill">Meal vision AI</span>
+            <span class="pill">Context-aware assistant</span>
+            <span class="pill">Offline barcode cache</span>
+            <span class="pill">Receipt scanning</span>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap">
+          <div class="section-head reveal">
+            <span class="section-eyebrow">Who it's for</span>
+            <h2>Built for real eating decisions</h2>
+            <p>Whether you're managing a condition or just trying to eat better, FoodScan meets you where you shop.</p>
+          </div>
+          <div class="audience-grid" data-stagger="80">
+            <article class="audience-card reveal">
+              <h3>At the store</h3>
+              <p>
+                Compare two products in seconds. See which fits your sodium goal, which avoids
+                your allergens, and which has fewer ultra-processed ingredients—before either
+                goes in the cart.
+              </p>
+            </article>
+            <article class="audience-card reveal">
+              <h3>At home</h3>
+              <p>
+                Photograph a prepared meal or read a label from your pantry. Get a score, swap
+                ideas, and a recipe for a healthier version you can cook this week.
+              </p>
+            </article>
+            <article class="audience-card reveal">
+              <h3>With your care team</h3>
+              <p>
+                Export patterns and ingredient exposure over time as conversation starters with
+                your dietitian or doctor—not as a substitute for their guidance.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="about" class="section-alt about-section">
+        <div class="wrap">
+          <div class="about-grid">
+            <div class="about-copy reveal">
+              <span class="section-eyebrow">About us</span>
+              <h2>Why we built FoodScan</h2>
+              <p>
+                FoodScan started with a simple frustration: standing in a grocery aisle, holding
+                two products, and realizing the label on the box wasn't written for <em>you</em>.
+                It didn't know about your allergies. It didn't account for what your doctor asked
+                you to limit. And the apps that existed either counted calories or slapped a
+                generic grade on the package—neither of which answered the question we actually
+                had: <strong>Is this okay for me?</strong>
+              </p>
+              <blockquote class="about-pullquote">
+                "We wanted to point a phone at food and get an answer that's actually about
+                you—not an average person on a nutrition label."
+              </blockquote>
+              <p>
+                That idea became FoodScan: ingredient intelligence that connects open food data,
+                careful scoring methodology, and modern vision tools to your personal health
+                profile. Whether you're comparing yogurts, decoding a long sauce label, or
+                wondering what's in last night's takeout, the goal is the same—clarity you can
+                act on in under a minute.
+              </p>
+              <p>
+                FoodScan is built by <strong>Atlos Media</strong>. We believe transparency builds
+                trust: we explain how scanning works, where scores come from, and what stays on
+                your device. We're honest about uncertainty when recognition isn't perfect. And
+                we're clear that this is decision support—not a diagnosis, not a prescription,
+                not a replacement for the people who know your health best.
+              </p>
+            </div>
+            <aside class="about-aside reveal">
+              <h3>What guides us</h3>
+              <ul class="about-values">
+                <li>
+                  <span class="about-values-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" stroke-linecap="round" />
+                    </svg>
+                  </span>
+                  <span>
+                    <strong>Personal, not generic</strong>
+                    Every score reflects your profile—goals, allergens, conditions—not a population average.
+                  </span>
+                </li>
+                <li>
+                  <span class="about-values-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 8v4M12 16h.01" stroke-linecap="round" />
+                    </svg>
+                  </span>
+                  <span>
+                    <strong>Honest about limits</strong>
+                    We flag uncertain data, explain our methodology, and never overstate what AI can see.
+                  </span>
+                </li>
+                <li>
+                  <span class="about-values-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M3 12h18M12 3v18" stroke-linecap="round" />
+                    </svg>
+                  </span>
+                  <span>
+                    <strong>Low friction</strong>
+                    Scan, understand, act. No manual logging required to get value from day one.
+                  </span>
+                </li>
+                <li>
+                  <span class="about-values-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+                      <circle cx="9" cy="7" r="4" />
+                      <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke-linecap="round" />
+                    </svg>
+                  </span>
+                  <span>
+                    <strong>Partners, not replacements</strong>
+                    FoodScan supports conversations with your clinician and dietitian—it doesn't replace them.
+                  </span>
+                </li>
+              </ul>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap">
+          <div class="section-head reveal">
+            <span class="section-eyebrow">Learn more</span>
+            <h2>Built with transparency in mind</h2>
+            <p>
+              Deep dives on scanning, scoring, the assistant, privacy, and common questions.
+            </p>
+          </div>
+          <div class="doc-grid" data-stagger="70">
+            <a class="doc-card reveal" href="scanning.html">
+              <h2>Scanning</h2>
+              <p>Barcodes, labels, meal photos, receipts, and what happens when a product is unknown.</p>
+              <div class="read-more">Read more →</div>
             </a>
-            <a class="doc-card" href="scores-insights.html">
+            <a class="doc-card reveal" href="scores-insights.html">
               <h2>Scores &amp; insights</h2>
-              <p>
-                How meal and product scores relate to ingredients, why “exposure” is framed as
-                exploration—not diagnosis—and how swaps are suggested without pretending to be
-                medical advice.
-              </p>
-              <div class="read-more">Read scores &amp; insights →</div>
+              <p>How personal scores work, what exposure means, and how swaps are suggested.</p>
+              <div class="read-more">Read more →</div>
             </a>
-            <a class="doc-card" href="assistant.html">
+            <a class="doc-card reveal" href="assistant.html">
               <h2>Food assistant</h2>
-              <p>
-                The assistant uses your scan context. Understand its strengths, limits, and when a
-                network round-trip is required.
-              </p>
-              <div class="read-more">Read about the assistant →</div>
-            </a>
-            <a class="doc-card" href="privacy-security.html">
-              <h2>Privacy &amp; data flows</h2>
-              <p>
-                Camera and library access, what leaves the phone, why vision can run server-side, and
-                how to reason about third-party services you configure.
-              </p>
-              <div class="read-more">Read privacy →</div>
-            </a>
-            <a class="doc-card" href="faq.html">
-              <h2>FAQ</h2>
-              <p>
-                Offline behavior, barcode accuracy, subscriptions, allergens, and how to interpret
-                uncertain recognition.
-              </p>
-              <div class="read-more">Open FAQ →</div>
+              <p>Ask questions in the context of your last scan—not generic wellness advice.</p>
+              <div class="read-more">Read more →</div>
             </a>
           </div>
         </div>
       </section>
 
-      <section class="trust">
-        <div class="wrap">
+      <section class="cta-band">
+        <div class="wrap reveal">
+          <h2>Start scanning smarter today</h2>
           <p>
-            <strong>Not a substitute for professional advice:</strong> FoodScan surfaces information
-            and patterns to support decisions you make with your clinician or dietitian—not to
-            replace them.
+            Download FoodScan on the App Store. Set up your profile, scan your first product,
+            and see your personal score in under a minute.
           </p>
+          <div class="cta-actions">
+            <a class="btn btn-primary" href="download.html">Download for iOS</a>
+            <a class="btn btn-outline" href="faq.html">Read the FAQ</a>
+          </div>
         </div>
       </section>
+
+      <div class="trust-strip">
+        <div class="wrap">
+          <p>
+            <strong>Not medical advice.</strong> FoodScan helps you explore ingredients and
+            patterns to discuss with your clinician or dietitian—it does not replace
+            professional care.
+          </p>
+        </div>
+      </div>
     </main>
 
     <footer class="site-footer">
       <div class="wrap">
-        <a class="brand" href="index.html">
-          <img src="images/icon.png" alt="" width="28" height="28" class="brand-img" decoding="async" />
-          <span>FoodScan</span>
-        </a>
-        <nav class="footer-nav" aria-label="Footer">
-          <a href="scanning.html">Scanning</a>
-          <a href="scores-insights.html">Scores</a>
-          <a href="assistant.html">Assistant</a>
-          <a href="privacy-security.html">Privacy</a>
-          <a href="faq.html">FAQ</a>
-          <a href="download.html">App Store</a>
-        </nav>
-        <p class="footer-meta">
-          © <span id="y"></span> FoodScan ·
-          <a href="https://github.com/reachrith09-arch/FoodScan" rel="noopener noreferrer">GitHub</a>
-        </p>
+        <div>
+          <a class="brand" href="index.html">
+            <img src="images/icon.png" alt="" width="32" height="32" class="brand-img" decoding="async" />
+            <span>FoodScan</span>
+          </a>
+          <p class="footer-tagline">
+            Ingredient intelligence for packaged food and real meals—personalized to you.
+          </p>
+        </div>
+        <div class="footer-col">
+          <h4>Product</h4>
+          <nav class="footer-nav" aria-label="Footer">
+            <a href="#features">Features</a>
+            <a href="#about">About</a>
+            <a href="scanning.html">Scanning</a>
+            <a href="scores-insights.html">Scores</a>
+            <a href="assistant.html">Assistant</a>
+            <a href="download.html">Download</a>
+          </nav>
+        </div>
+        <div class="footer-bottom">
+          <span>© <span id="y"></span> FoodScan · Atlos Media</span>
+          <span>
+            <a href="privacy-security.html">Privacy</a>
+            ·
+            <a href="faq.html">FAQ</a>
+            ·
+            <a href="https://github.com/reachrith09-arch/FoodScan" rel="noopener noreferrer">GitHub</a>
+          </span>
+        </div>
       </div>
     </footer>
-    <script>
-      document.getElementById("y").textContent = new Date().getFullYear();
-    </script>
+    <script src="./main.js"></script>
   </body>
 </html>

@@ -278,6 +278,52 @@ async function messageFromEdgeFailure(
   return "Label OCR Edge Function failed.";
 }
 
+function clientOpenAiVisionFallbackEnabled(): boolean {
+  const v = env.EXPO_PUBLIC_OPENAI_VISION_FALLBACK?.trim().toLowerCase();
+  return v === "1" || v === "true" || v === "yes";
+}
+
+function edgeResponseIndicatesOpenAIQuota(
+  details: string,
+  appErrFragment: string,
+): boolean {
+  const blob = `${details} ${appErrFragment}`;
+  if (/insufficient_quota|quota|billing/i.test(blob)) return true;
+  try {
+    const j = JSON.parse(details.trim().slice(0, 2000)) as {
+      error?: { type?: string; message?: string };
+    };
+    const t = j?.error?.type ?? "";
+    const m = j?.error?.message ?? "";
+    if (t === "insufficient_quota") return true;
+    if (/quota|billing|insufficient/i.test(String(m))) return true;
+  } catch {
+    /* not JSON */
+  }
+  return false;
+}
+
+async function edgeHttpResponseLooksLikeOpenAIQuota(
+  response: Response | undefined,
+): Promise<boolean> {
+  if (!response) return false;
+  try {
+    const ct = response.headers.get("content-type") ?? "";
+    if (!ct.includes("application/json")) return false;
+    const j = (await response.clone().json()) as Record<string, unknown>;
+    const det = typeof j.details === "string" ? j.details : "";
+    const errStr =
+      typeof j.error === "string"
+        ? j.error
+        : j.error != null && typeof j.error === "object"
+          ? JSON.stringify(j.error).slice(0, 400)
+          : "";
+    return edgeResponseIndicatesOpenAIQuota(det, errStr);
+  } catch {
+    return false;
+  }
+}
+
 /** True when client OpenAI or Supabase is configured for OCR. */
 export function isLabelOcrAvailable(): boolean {
   return !!(
@@ -289,25 +335,16 @@ export function isLabelOcrAvailable(): boolean {
 
 /**
  * OCR a nutrition / ingredients label photo.
- * 1) Direct OpenAI when EXPO_PUBLIC_OPENAI_API_KEY is set
- * 2) Else Supabase Edge `read-nutrition-label`
+ * 1) Supabase Edge `read-nutrition-label` when configured (production — key stays on server)
+ * 2) Direct OpenAI only when Edge is unavailable or fails and fallback is allowed
  */
 export async function readNutritionLabelFromImage(
   imageBase64: string,
 ): Promise<LabelOcrResult> {
   const b64 = imageBase64.replace(/\s/g, "");
   const openaiKey = env.EXPO_PUBLIC_OPENAI_API_KEY?.trim();
+  const allowClientFallback = clientOpenAiVisionFallbackEnabled();
   const { supabase } = await import("@/lib/supabase");
-
-  let fromClient: LabelOcrResult | null = null;
-  if (openaiKey) {
-    fromClient = await readLabelOpenAIDirect(b64, openaiKey);
-    if (labelHasContent(fromClient) && !fromClient.ocrError) {
-      return fromClient;
-    }
-    if (labelHasContent(fromClient)) return fromClient;
-    if (!supabase) return fromClient;
-  }
 
   if (supabase) {
     try {
@@ -315,43 +352,59 @@ export async function readNutritionLabelFromImage(
         "read-nutrition-label",
         { body: { imageBase64: b64 } },
       );
-      if (error) {
-        if (fromClient) return fromClient;
-        return emptyResult(await messageFromEdgeFailure(response, error));
-      }
-      if (data && typeof data === "object") {
+      if (!error && data && typeof data === "object") {
         const body = data as Record<string, unknown>;
         if (typeof body.error === "string" && body.error.trim()) {
-          if (fromClient) return fromClient;
           const det =
             typeof body.details === "string" ? ` ${body.details}` : "";
-          return emptyResult(`${body.error}${det}`.trim().slice(0, 280));
-        }
-        // Edge may return already-shaped object or { content } string
-        if (typeof body.content === "string") {
-          return parseLabelOcrFromModelContent(body.content);
-        }
-        const parsed = parseLabelOcrFromModelContent(JSON.stringify(body));
-        if (labelHasContent(parsed)) return parsed;
-        if (fromClient) return fromClient;
-        return parsed.ocrError
-          ? parsed
-          : emptyResult(
-              "Edge returned no label fields. Deploy read-nutrition-label and set AI secrets.",
+          const edgeErr = `${body.error}${det}`.trim().slice(0, 280);
+          const quotaOrFallback =
+            allowClientFallback ||
+            edgeResponseIndicatesOpenAIQuota(
+              typeof body.details === "string" ? body.details : "",
+              body.error,
             );
+          if (openaiKey && quotaOrFallback) {
+            return readLabelOpenAIDirect(b64, openaiKey);
+          }
+          return emptyResult(edgeErr);
+        }
+        if (typeof body.content === "string") {
+          const parsed = parseLabelOcrFromModelContent(body.content);
+          if (labelHasContent(parsed)) return parsed;
+        } else {
+          const parsed = parseLabelOcrFromModelContent(JSON.stringify(body));
+          if (labelHasContent(parsed)) return parsed;
+        }
       }
+      if (error) {
+        const quotaOrFallback =
+          allowClientFallback ||
+          (await edgeHttpResponseLooksLikeOpenAIQuota(response));
+        if (openaiKey && quotaOrFallback) {
+          return readLabelOpenAIDirect(b64, openaiKey);
+        }
+        return emptyResult(await messageFromEdgeFailure(response, error));
+      }
+      return emptyResult(
+        "Edge returned no label fields. Deploy read-nutrition-label and set AI secrets.",
+      );
     } catch (e) {
-      if (fromClient) return fromClient;
+      if (openaiKey && allowClientFallback) {
+        return readLabelOpenAIDirect(b64, openaiKey);
+      }
       return emptyResult(
         e instanceof Error ? e.message : "read-nutrition-label request failed.",
       );
     }
   }
 
-  if (fromClient) return fromClient;
+  if (openaiKey) {
+    return readLabelOpenAIDirect(b64, openaiKey);
+  }
 
   return emptyResult(
-    "Add EXPO_PUBLIC_OPENAI_API_KEY or configure Supabase + deploy read-nutrition-label.",
+    "Configure Supabase + deploy read-nutrition-label, or add EXPO_PUBLIC_OPENAI_API_KEY for local dev.",
   );
 }
 

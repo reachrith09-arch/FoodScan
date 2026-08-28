@@ -3,84 +3,107 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Download on the App Store — FoodScan</title>
+    <title>Download — FoodScan for iOS</title>
     <meta name="description" content="Get FoodScan for iPhone and iPad from the Apple App Store." />
     <link rel="icon" href="images/icon.png" type="image/png" sizes="any" />
     <link rel="stylesheet" href="./styles.css" />
-    <meta name="theme-color" content="#14532d" />
+    <meta name="theme-color" content="#15803d" />
   </head>
   <body>
     <header class="site-header">
       <div class="wrap">
         <a class="brand" href="index.html">
-          <img src="images/icon.png" alt="" width="40" height="40" class="brand-img" decoding="async" />
+          <img src="images/icon.png" alt="" width="38" height="38" class="brand-img" decoding="async" />
           <span>FoodScan</span>
         </a>
-        <nav class="nav-links" aria-label="Primary">
-          <a href="index.html">Home</a>
-          <a href="scanning.html">Scanning</a>
-          <a href="scores-insights.html">Scores</a>
-          <a href="assistant.html">Assistant</a>
+        <button
+          class="nav-toggle"
+          type="button"
+          aria-label="Open menu"
+          aria-expanded="false"
+          aria-controls="primary-nav"
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round" />
+          </svg>
+        </button>
+        <nav class="nav-links" id="primary-nav" aria-label="Primary">
+          <a href="index.html#features">Features</a>
+          <a href="index.html#how-it-works">How it works</a>
+          <a href="index.html#about">About</a>
           <a href="privacy-security.html">Privacy</a>
           <a href="faq.html">FAQ</a>
-          <a class="btn btn-primary nav-active" href="download.html" aria-current="page">App Store</a>
+          <a class="btn btn-primary nav-active" href="download.html" aria-current="page">Download</a>
         </nav>
       </div>
     </header>
 
     <header class="page-head">
       <div class="wrap">
-        <h1>Download for iOS</h1>
+        <h1>Download FoodScan</h1>
         <p class="lede">
-          FoodScan is available on the <strong>Apple App Store</strong> for iPhone and iPad. Replace
-          the link below with your live listing URL when the app is public.
+          Available on the Apple App Store for iPhone and iPad. Scan barcodes, labels, and meals
+          to get a personal health score in seconds.
         </p>
       </div>
     </header>
 
-    <article class="prose wrap" style="text-align: center; padding-top: 1rem">
-      <p style="margin-bottom: 2rem">
+    <section style="padding: 3rem 0 4rem">
+      <div class="wrap" style="text-align: center">
         <a
           class="btn btn-primary"
-          style="font-size: 1.05rem; padding: 0.85rem 1.75rem"
+          style="font-size: 1.05rem; padding: 0.9rem 2rem"
           href="https://apps.apple.com/"
           rel="noopener noreferrer"
         >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z" />
+          </svg>
           Open in App Store
         </a>
-      </p>
-      <p style="font-size: 0.95rem; color: var(--muted)">
-        In <code>download.html</code>, set the button’s <code>href</code> to your App Store product
-        link (e.g. <code>https://apps.apple.com/app/id…</code>). There is no Google Play build linked
-        from this site.
-      </p>
-      <p style="margin-top: 2rem">
-        <a href="index.html">← Back to home</a>
-      </p>
-    </article>
+        <p style="margin: 2rem 0 0; font-size: 0.9375rem; color: var(--text-muted); max-width: 28rem; margin-inline: auto; line-height: 1.6">
+          Requires iOS 15 or later. Free to download with optional Pro subscription for unlimited
+          scans, recipes, and insights.
+        </p>
+        <p style="margin-top: 2.5rem">
+          <a href="index.html" style="font-weight: 600; font-size: 0.9375rem">← Back to home</a>
+        </p>
+      </div>
+    </section>
 
     <footer class="site-footer">
       <div class="wrap">
-        <a class="brand" href="index.html">
-          <img src="images/icon.png" alt="" width="28" height="28" class="brand-img" decoding="async" />
-          <span>FoodScan</span>
-        </a>
-        <nav class="footer-nav" aria-label="Footer">
-          <a href="scanning.html">Scanning</a>
-          <a href="scores-insights.html">Scores</a>
-          <a href="assistant.html">Assistant</a>
-          <a href="privacy-security.html">Privacy</a>
-          <a href="faq.html">FAQ</a>
-          <a href="download.html">App Store</a>
-        </nav>
-        <p class="footer-meta">
-          © <span id="y"></span> FoodScan ·
-          <a href="https://github.com/reachrith09-arch/FoodScan" rel="noopener noreferrer">GitHub</a>
-        </p>
+        <div>
+          <a class="brand" href="index.html">
+            <img src="images/icon.png" alt="" width="32" height="32" class="brand-img" decoding="async" />
+            <span>FoodScan</span>
+          </a>
+          <p class="footer-tagline">
+            Ingredient intelligence for packaged food and real meals—personalized to you.
+          </p>
+        </div>
+        <div class="footer-col">
+          <h4>Product</h4>
+          <nav class="footer-nav" aria-label="Footer">
+            <a href="index.html#features">Features</a>
+            <a href="scanning.html">Scanning</a>
+            <a href="scores-insights.html">Scores</a>
+            <a href="assistant.html">Assistant</a>
+            <a href="download.html">Download</a>
+          </nav>
+        </div>
+        <div class="footer-bottom">
+          <span>© <span id="y"></span> FoodScan</span>
+          <span>
+            <a href="privacy-security.html">Privacy</a>
+            ·
+            <a href="faq.html">FAQ</a>
+            ·
+            <a href="https://github.com/reachrith09-arch/FoodScan" rel="noopener noreferrer">GitHub</a>
+          </span>
+        </div>
       </div>
     </footer>
-    <script>
-      document.getElementById("y").textContent = new Date().getFullYear();
-    </script>
+    <script src="./main.js"></script>
   </body>
 </html>

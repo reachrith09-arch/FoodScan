@@ -10,23 +10,27 @@
     />
     <link rel="icon" href="images/icon.png" type="image/png" sizes="any" />
     <link rel="stylesheet" href="./styles.css" />
-    <meta name="theme-color" content="#14532d" />
+    <meta name="theme-color" content="#15803d" />
   </head>
   <body>
     <header class="site-header">
       <div class="wrap">
         <a class="brand" href="index.html">
-          <img src="images/icon.png" alt="" width="40" height="40" class="brand-img" decoding="async" />
+          <img src="images/icon.png" alt="" width="38" height="38" class="brand-img" decoding="async" />
           <span>FoodScan</span>
         </a>
-        <nav class="nav-links" aria-label="Primary">
-          <a href="index.html">Home</a>
-          <a href="scanning.html">Scanning</a>
-          <a href="scores-insights.html" class="nav-active" aria-current="page">Scores</a>
-          <a href="assistant.html">Assistant</a>
+        <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="primary-nav">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round" />
+          </svg>
+        </button>
+        <nav class="nav-links" id="primary-nav" aria-label="Primary">
+          <a href="index.html#features">Features</a>
+          <a href="index.html#how-it-works">How it works</a>
+          <a href="index.html#about">About</a>
           <a href="privacy-security.html">Privacy</a>
           <a href="faq.html">FAQ</a>
-          <a class="btn btn-primary" href="download.html">App Store</a>
+          <a class="btn btn-primary" href="download.html">Download</a>
         </nav>
       </div>
     </header>
@@ -96,26 +100,32 @@
 
     <footer class="site-footer">
       <div class="wrap">
-        <a class="brand" href="index.html">
-          <img src="images/icon.png" alt="" width="28" height="28" class="brand-img" decoding="async" />
-          <span>FoodScan</span>
-        </a>
-        <nav class="footer-nav" aria-label="Footer">
-          <a href="scanning.html">Scanning</a>
-          <a href="scores-insights.html">Scores</a>
-          <a href="assistant.html">Assistant</a>
-          <a href="privacy-security.html">Privacy</a>
-          <a href="faq.html">FAQ</a>
-          <a href="download.html">App Store</a>
-        </nav>
-        <p class="footer-meta">
-          © <span id="y"></span> FoodScan ·
-          <a href="https://github.com/reachrith09-arch/FoodScan" rel="noopener noreferrer">GitHub</a>
-        </p>
+        <div>
+          <a class="brand" href="index.html">
+            <img src="images/icon.png" alt="" width="32" height="32" class="brand-img" decoding="async" />
+            <span>FoodScan</span>
+          </a>
+          <p class="footer-tagline">Ingredient intelligence for packaged food and real meals—personalized to you.</p>
+        </div>
+        <div class="footer-col">
+          <h4>Product</h4>
+          <nav class="footer-nav" aria-label="Footer">
+            <a href="index.html#features">Features</a>
+            <a href="scanning.html">Scanning</a>
+            <a href="scores-insights.html">Scores</a>
+            <a href="assistant.html">Assistant</a>
+            <a href="download.html">Download</a>
+          </nav>
+        </div>
+        <div class="footer-bottom">
+          <span>© <span id="y"></span> FoodScan</span>
+          <span>
+            <a href="privacy-security.html">Privacy</a> · <a href="faq.html">FAQ</a> ·
+            <a href="https://github.com/reachrith09-arch/FoodScan" rel="noopener noreferrer">GitHub</a>
+          </span>
+        </div>
       </div>
     </footer>
-    <script>
-      document.getElementById("y").textContent = new Date().getFullYear();
-    </script>
+    <script src="./main.js"></script>
   </body>
 </html>
