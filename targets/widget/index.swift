@@ -1,7 +1,7 @@
 import WidgetKit
 import SwiftUI
 
-private let appGroupId = "group.com.foodscan.app"
+private let appGroupId = "group.com.atlosmedia.foodscan"
 
 /// Must match `WIDGET_KIND` in `lib/widget-data.ts`
 private let widgetKind = "FoodScanWidget"
