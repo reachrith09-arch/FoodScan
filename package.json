@@ -1,7 +1,7 @@
 {
   "name": "foodscan",
   "main": "expo-router/entry",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "scripts": {
     "prebuild": "EXPO_NO_GIT_STATUS=1 expo prebuild --clean",
     "env:sync": "node scripts/sync-env-from-doppler.mjs",
@@ -26,7 +26,7 @@
     "test:search": "node scripts/search-test.mjs",
     "format": "biome check --write",
     "postinstall": "patch-package",
-    "generate-db-types": "doppler run -- npx supabase gen types typescript --project-id \"$SUPABASE_PROJECT_ID\" --schema public > types/database.types.ts",
+    "generate-db-types": "supabase gen types typescript --project-id \"$SUPABASE_PROJECT_ID\" --schema public > types/database.types.ts",
     "deploy:recognize-food": "npx supabase functions deploy recognize-food --no-verify-jwt",
     "deploy:read-nutrition-label": "npx supabase functions deploy read-nutrition-label --no-verify-jwt",
     "deploy:read-receipt": "npx supabase functions deploy read-receipt --no-verify-jwt",
@@ -35,8 +35,8 @@
     "deploy:recipe-service": "pnpm run deploy:fetch-recipe && pnpm run deploy:adapt-recipe",
     "supabase:link": "npx supabase link",
     "supabase:login": "npx supabase login",
-    "build:production": "doppler -c prd run -- eas build --output dist/ios-production.ipa --profile production --platform ios --local",
-    "submit": "doppler -c prd run -- eas submit --platform ios --path dist/ios-production.ipa"
+    "build:production": "set -a && source .env.local && set +a && export EXPO_PUBLIC_OPENAI_API_KEY= && export EXPO_PUBLIC_OPENAI_VISION_FALLBACK= && echo '--- Exposed EXPO_PUBLIC vars ---' && env | grep '^EXPO_PUBLIC_' | sed 's/=.*/=✓/' && echo '---' && eas build --output dist/ios-production.ipa --profile production --platform ios --local",
+    "submit": "eas submit --platform ios --path dist/ios-production.ipa"
   },
   "dependencies": {
     "@bacons/apple-targets": "^5.0.0",
@@ -102,7 +102,7 @@
     "typescript": "~5.9.2"
   },
   "private": true,
-  "packageManager": "pnpm@10.25.0",
+  "packageManager": "pnpm@10.33.0+sha256.bfcc1bcbad279b13a516c446a75b3c58b6904b45d57a1951411015e50b751a80",
   "pnpm": {
     "overrides": {
       "ws": "^8.18.0"

@@ -1,8 +1,8 @@
 {
   "expo": {
     "name": "FoodScan",
-    "slug": "foodscan",
-    "version": "1.0.0",
+    "slug": "FoodScan",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "foodscan",
@@ -10,14 +10,9 @@
     "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "com.atlosmedia.foodscan",
-      "appleTeamId": "25G8H8C6V8",
+      "appleTeamId": "2QTUW44T2T",
       "usesAppleSignIn": false,
       "supportsTablet": true,
-      "entitlements": {
-        "com.apple.security.application-groups": [
-          "group.com.altosmedia.foodscan"
-        ]
-      },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "This app uses the camera to scan barcodes and take photos of food.",
@@ -71,12 +66,17 @@
           }
         }
       ],
-      "@bacons/apple-targets",
       "./plugins/withStoreKitConfig.js"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "524b9aa2-5ed0-45d1-a714-5e3680c5bfa4"
+      }
     }
   }
 }

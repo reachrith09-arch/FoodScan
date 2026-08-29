@@ -11,7 +11,7 @@ import { getScanHistory } from "@/lib/storage";
 import type { ScanResult } from "@/types/food";
 
 /** App Group shared with the iOS widget extension. */
-export const APP_GROUP = "group.com.foodscan.app";
+export const APP_GROUP = "group.com.atlosmedia.foodscan";
 
 /** Single home-screen widget; feature changes with size (small/medium/large). */
 export const WIDGET_KIND = "FoodScanWidget";

@@ -209,7 +209,7 @@ export default function WeeklyReactionsScreen() {
           <RNText style={styles.emptyIcon}>💤</RNText>
           <RNText style={[styles.emptyTitle, { color: title }]}>No reactions this week</RNText>
           <RNText style={[styles.emptyBody, { color: muted }]}>
-            After a meal, tap "Log reaction" on a scan result to track how your body responds.
+            After a meal, tap “Log reaction” on a scan result to track how your body responds.
           </RNText>
         </View>
       ) : (

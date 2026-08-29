@@ -12,7 +12,7 @@ module.exports = (config) => ({
   entitlements: {
     "com.apple.security.application-groups":
       config.ios?.entitlements?.["com.apple.security.application-groups"] ?? [
-        "group.com.foodscan.app",
+        "group.com.atlosmedia.foodscan",
       ],
   },
 });
